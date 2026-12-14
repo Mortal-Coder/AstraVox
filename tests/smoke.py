@@ -7,6 +7,10 @@ tmp = tempfile.TemporaryDirectory()
 d=pathlib.Path(tmp.name)
 os.environ["GOFLAGS"]="-buildvcs=false"
 for exe in ["server","client"]:
+    if exe=='server' and os.environ.get('DUO_OLD_SERVER'):
+        import shutil
+        shutil.copy(os.environ['DUO_OLD_SERVER'],d/exe)
+        continue
     sp.run(["go","build","-trimpath","-o",d/exe,"./cmd/"+exe],cwd=root,check=True)
 stack=ExitStack()
 def start(exe,port=None):
@@ -44,10 +48,10 @@ def wait(page,expr,arg=None,timeout=7500):
         time.sleep(.1)
     raise AssertionError((expr,report(page)))
 def report(page):
-    return page.evaluate("""async()=>[status?.name,document.querySelector('#status').textContent, $('message').textContent,attempt?.pc.connectionState, attempt?.pc.remoteDescription?.sdp.match(/a=candidate:.*/g), level(media?.meter), level(attempt?.meter), (await attempt?.pc.getStats())? [...(await attempt.pc.getStats()).values()].filter(x=>x.type.endsWith('bound-rtp')).map(x=>[x.type,x.bytesSent,x.bytesReceived,x.packetsReceived]):0]""")
+    return page.evaluate("""async()=>[status?.name,document.querySelector('#status').textContent, $('message').textContent,attempt?.pc.connectionState, attempt?.pc.remoteDescription?.sdp.match(/a=candidate:.*/g), level(media?.meter), level((attempt?.tracks?.[0]?.meter||attempt?.meter)), (await attempt?.pc.getStats())? [...(await attempt.pc.getStats()).values()].filter(x=>x.type.endsWith('bound-rtp')).map(x=>[x.type,x.bytesSent,x.bytesReceived,x.packetsReceived]):0]""")
 def freq(page,local=False):
     return page.evaluate("""async local=>{
-      const node=local?media?.meter:attempt?.meter;
+      const node=local?media?.meter:(attempt?.tracks?.[0]?.meter||attempt?.meter);
       if(!node)return -1;
       const arr=new Float32Array(node.frequencyBinCount);
       node.smoothingTimeConstant=0;
@@ -120,7 +124,7 @@ with stack, sync_playwright() as pw:
         fields[idx]=('A' if fields[idx][0]!='A' else 'B')+fields[idx][1:]
         c.fill('#invite','/'.join(fields));click(c);checkerr(c,code)
     print('PASS wrong cert and secret rejected')
-    a.click('#mute');wait(b,"peerMuted")
+    a.click('#mute');wait(b,"typeof peers==='undefined'?peerMuted:peers[0]?.muted")
     time.sleep(.6);matches(b,0);matches(a,880)
     a.click('#mute');matches(b,440)
     a.fill('#gain','0');time.sleep(.6);matches(b,0)
@@ -128,8 +132,8 @@ with stack, sync_playwright() as pw:
     b.click('#deafen');assert b.evaluate("audio.muted");b.click('#deafen')
     b.fill('#volume','40');assert b.evaluate("audio.volume===.4")
     print('PASS mute, gain, deafen, output volume')
-    click(b);wait(a,"!peer")
-    click(b);wait(a,"!!peer");matches(a,880);matches(b,440)
+    click(b);wait(a,"!hasPeer()")
+    click(b);wait(a,"hasPeer()");matches(a,880);matches(b,440)
     print('PASS rejoin')
     for effect in ['echoCancellation','noiseSuppression','autoGainControl']:
         print('switch',effect);a.check('#'+effect)
@@ -165,10 +169,10 @@ with stack, sync_playwright() as pw:
     wait(a,"prefs.automatic")
     with config.expect_event('close'):
         config.evaluate("()=>{setTimeout(()=>document.getElementById('done').click(),80)}")
-    a.click('#ptt');wait(a,"watch==='F8'");wait(b,"peerMuted");time.sleep(.45)
+    a.click('#ptt');wait(a,"watch==='F8'");wait(b,"typeof peers==='undefined'?peerMuted:peers[0]?.muted");time.sleep(.45)
     matches(b,0);matches(a,880)
     key(119);wait(a,"held");matches(b,440);time.sleep(.75);matches(b,440)
-    key(0);wait(a,"!held");wait(b,"peerMuted");time.sleep(.5);matches(b,0)
+    key(0);wait(a,"!held");wait(b,"typeof peers==='undefined'?peerMuted:peers[0]?.muted");time.sleep(.5);matches(b,0)
     if os.environ.get("PREVIEW"):a.screenshot(path='../ptt.png')
     key(5);time.sleep(.1);a.select_option('#binding','Mouse4')
     wait(a,"watch==='Mouse4'");time.sleep(.35);matches(b,0)
@@ -187,13 +191,13 @@ with stack, sync_playwright() as pw:
     key(5);wait(a,"held");matches(b,440)
     server.kill();server.wait();wait(a,"session&&!attempt")
     server=start('server')
-    wait(a,"!!attempt?.live&&!!peer",timeout=20000)
+    wait(a,"!!attempt?.live&&hasPeer()",timeout=20000)
     wait(a,"watch==='Mouse4'");time.sleep(.4)
     matches(a,880);matches(b,0)
     key(0);time.sleep(.1);key(5);wait(a,"held");matches(b,440)
     key(0);a.click('#free');matches(b,440);print('PASS restart and rearm')
     a.evaluate("()=>{window.beforeBurst=attempt;for(let i=0;i<51;i++)toggleMute()}")
-    wait(b,"peerMuted");time.sleep(.45);matches(b,0)
+    wait(b,"typeof peers==='undefined'?peerMuted:peers[0]?.muted");time.sleep(.45);matches(b,0)
     a.click('#mute');matches(b,440)
     assert a.evaluate('attempt===window.beforeBurst&&attempt.live')
     print('PASS rapid mute coalescing')
@@ -219,3 +223,8 @@ with stack, sync_playwright() as pw:
     assert a.evaluate('ptt&&!held&&blocked()')
     click(a)
     print('PASS launch auto-join and retained PTT privacy')
+
+    if os.environ.get('DUO_OLD_SERVER'):
+        a.click('#squad');click(a)
+        wait(a,"!session&&$('message').textContent.includes('1.1.0')")
+        print('PASS older server refuses 4-seat offer with upgrade guidance')

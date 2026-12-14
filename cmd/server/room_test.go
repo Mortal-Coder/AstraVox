@@ -1,6 +1,8 @@
 package main
 
 import (
+	"duo/internal/shared"
+	"fmt"
 	"github.com/pion/rtp"
 	"testing"
 )
@@ -24,5 +26,74 @@ func TestRejoin(t *testing.T) {
 		if p.SequenceNumber != x.out || p.Timestamp != x.want {
 			t.Fatalf("got %d/%d, expected %d/%d", p.SequenceNumber, p.Timestamp, x.out, x.want)
 		}
+	}
+}
+
+func TestCapacityAndSlots(t *testing.T) {
+	r := Room{members: map[*Peer]bool{}}
+	var people [5]Peer
+	for i := 0; i < 4; i++ {
+		p := &people[i]
+		if code := r.reserve(p, 4); code != "" || p.seat != i {
+			t.Fatalf("seat %d: %s", i, code)
+		}
+		p.events = make(chan shared.Msg, 1)
+		p.name = fmt.Sprint(i)
+		p.muted = i == 1
+		r.members[p] = true
+	}
+	if code := r.reserve(&people[4], 4); code != "full" {
+		t.Fatal("fifth admission", code)
+	}
+	if code := r.reserve(&people[4], 2); code != "room4" {
+		t.Fatal("wrong mode", code)
+	}
+	r.notifyLocked()
+	for p := range r.members {
+		msg := <-p.events
+		if len(msg.Peers) != 3 || msg.Capacity != 4 {
+			t.Fatalf("unexpected roster: %+v", msg)
+		}
+		seen := [3]bool{}
+		for _, entry := range msg.Peers {
+			if seen[entry.Slot] {
+				t.Fatal("duplicate slot")
+			}
+			seen[entry.Slot] = true
+			idx := entry.Slot
+			if idx >= p.seat {
+				idx++
+			}
+			if entry.Name != people[idx].name || entry.Muted != people[idx].muted {
+				t.Fatal("bad track map", p.name, entry)
+			}
+		}
+	}
+	delete(r.members, &people[1])
+	if code := r.reserve(&people[4], 4); code != "" || people[4].seat != 1 {
+		t.Fatal("seat not reused")
+	}
+	clear(r.members)
+	if code := r.reserve(&Peer{}, 2); code != "" {
+		t.Fatal("empty room cannot switch")
+	}
+	if code := r.reserve(&Peer{}, 4); code != "room2" {
+		t.Fatal("unexpected expansion")
+	}
+}
+
+func TestOfferLayout(t *testing.T) {
+	one := "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n"
+	recv := "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=recvonly\r\n"
+	if !validOffer(one, 2) || !validOffer(one+recv+recv, 4) {
+		t.Fatal("valid SDP rejected")
+	}
+	for _, bad := range []string{one, one + recv, one + recv + recv + recv, one + recv + one, one + recv + "m=video 9\r\na=recvonly\r\n"} {
+		if validOffer(bad, 4) {
+			t.Fatal("invalid offer accepted", bad)
+		}
+	}
+	if validOffer(one+recv+recv, 2) || validOffer(one, 3) {
+		t.Fatal("capacity mismatch")
 	}
 }

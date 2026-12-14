@@ -39,7 +39,7 @@ func main() {
 		if raiseExisting() {
 			return
 		}
-		alert("同频可能已在运行，或本机端口 " + port + " 已被占用。")
+		alert("星语可能已在运行，或本机端口 " + port + " 已被占用。")
 		return
 	}
 	defer listener.Close()

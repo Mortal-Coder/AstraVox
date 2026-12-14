@@ -42,14 +42,23 @@ func Parse(s string) (Invite, error) {
 	return Invite{a[1], a[2], a[3]}, nil
 }
 
+// Slot is the index of this speaker's audio track at the receiving client.
+type Member struct {
+	Slot  int    `json:"slot"`
+	Name  string `json:"name"`
+	Muted bool   `json:"muted"`
+}
+
 type Msg struct {
-	Type     string `json:"type"`
-	Code     string `json:"code,omitempty"`
-	SDP      string `json:"sdp,omitempty"`
-	Name     string `json:"name,omitempty"`
-	Muted    bool   `json:"muted,omitempty"`
-	Invite   string `json:"invite,omitempty"`
-	Remember bool   `json:"remember,omitempty"`
+	Capacity int      `json:"capacity,omitempty"`
+	Peers    []Member `json:"peers,omitempty"`
+	Type     string   `json:"type"`
+	Code     string   `json:"code,omitempty"`
+	SDP      string   `json:"sdp,omitempty"`
+	Name     string   `json:"name,omitempty"`
+	Muted    bool     `json:"muted,omitempty"`
+	Invite   string   `json:"invite,omitempty"`
+	Remember bool     `json:"remember,omitempty"`
 }
 
 func Write(c *websocket.Conn, m Msg) error {

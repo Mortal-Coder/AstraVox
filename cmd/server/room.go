@@ -18,18 +18,85 @@ import (
 var opus = webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2, SDPFmtpLine: "minptime=10;useinbandfec=1;maxaveragebitrate=32000;stereo=0"}
 
 type Room struct {
-	mu      sync.Mutex
-	api     *webrtc.API
-	members map[*Peer]bool
+	mu       sync.Mutex
+	api      *webrtc.API
+	members  map[*Peer]bool
+	capacity int
 }
 type Peer struct {
-	ws       *websocket.Conn
-	name     string
-	muted    bool
-	out      *webrtc.TrackLocalStaticRTP
-	events   chan shared.Msg
+	ws     *websocket.Conn
+	name   string
+	muted  bool
+	seat   int
+	out    [3]output
+	events chan shared.Msg
+	source *byte
+}
+
+type output struct {
+	track    *webrtc.TrackLocalStaticRTP
 	timeline timeline
-	source   *byte
+}
+
+// Remove the listener's own seat from the room order. Empty seats keep their
+// tracks, so a departure never moves another voice to a different stream.
+func (p *Peer) slot(other *Peer) int {
+	if other.seat > p.seat {
+		return other.seat - 1
+	}
+	return other.seat
+}
+
+func (r *Room) reserve(p *Peer, capacity int) string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if capacity != 2 && capacity != 4 {
+		return "offer"
+	}
+	if len(r.members) == 0 {
+		r.capacity = capacity
+	}
+	if r.capacity != capacity {
+		if r.capacity == 4 {
+			return "room4"
+		}
+		return "room2"
+	}
+	if len(r.members) >= capacity {
+		return "full"
+	}
+	var taken [4]bool
+	for member := range r.members {
+		taken[member.seat] = true
+	}
+	for taken[p.seat] {
+		p.seat++
+	}
+	r.members[p] = false
+	return ""
+}
+
+func validOffer(sdp string, capacity int) bool {
+	if capacity != 2 && capacity != 4 {
+		return false
+	}
+	media := strings.Split(strings.ReplaceAll(sdp, "\r\n", "\n"), "\nm=")
+	if len(media) != capacity {
+		return false
+	}
+	for i, section := range media[1:] {
+		if !strings.HasPrefix(section, "audio ") {
+			return false
+		}
+		direction := "sendrecv"
+		if i > 0 {
+			direction = "recvonly"
+		}
+		if !strings.Contains(section+"\n", "\na="+direction+"\n") {
+			return false
+		}
+	}
+	return true
 }
 
 // Continue the listener's SRTP packet index across partner changes.
@@ -69,8 +136,10 @@ func (r *Room) forward(from *Peer, track *webrtc.TrackRemote) {
 		if r.members[from] && !from.muted {
 			for to, ready := range r.members {
 				if ready && to != from {
-					to.timeline.translate(from.source, pkt)
-					_ = to.out.WriteRTP(pkt)
+					out := &to.out[to.slot(from)]
+					copyPacket := *pkt
+					out.timeline.translate(from.source, &copyPacket)
+					_ = out.track.WriteRTP(&copyPacket)
 				}
 			}
 		}
@@ -82,11 +151,16 @@ func (r *Room) notifyLocked() {
 		if !ready {
 			continue
 		}
-		event := shared.Msg{Type: "peer"}
+		event := shared.Msg{Type: "peer", Capacity: r.capacity}
 		for other, active := range r.members {
 			if active && other != p {
-				event.Name = other.name
-				event.Muted = other.muted
+				if r.capacity == 2 {
+					// Keep the original wire representation for older two-seat clients.
+					event.Name = other.name
+					event.Muted = other.muted
+				} else {
+					event.Peers = append(event.Peers, shared.Member{Slot: p.slot(other), Name: other.name, Muted: other.muted})
+				}
 			}
 		}
 		select {
@@ -98,25 +172,25 @@ func (r *Room) notifyLocked() {
 }
 func (r *Room) serve(ws *websocket.Conn) {
 	hello, err := shared.Read(ws, 12*time.Second)
+	capacity := hello.Capacity
+	if capacity == 0 {
+		capacity = 2
+	}
 	name := strings.TrimSpace(hello.Name)
-	if err != nil || hello.Type != "offer" || name == "" || len([]rune(name)) > 16 || strings.IndexFunc(name, unicode.IsControl) >= 0 || strings.Count(hello.SDP, "\nm=") != 1 || !strings.Contains(hello.SDP, "m=audio ") {
+	if err != nil || hello.Type != "offer" || name == "" || len([]rune(name)) > 16 || strings.IndexFunc(name, unicode.IsControl) >= 0 || !validOffer(hello.SDP, capacity) {
 		shared.Write(ws, shared.Msg{Type: "error", Code: "offer"})
 		return
 	}
 	p := &Peer{source: new(byte), ws: ws, name: name, muted: hello.Muted, events: make(chan shared.Msg, 12)}
-	r.mu.Lock()
-	if len(r.members) >= 2 {
-		r.mu.Unlock()
-		shared.Write(ws, shared.Msg{Type: "error", Code: "full"})
+	if code := r.reserve(p, capacity); code != "" {
+		shared.Write(ws, shared.Msg{Type: "error", Code: code})
 		return
 	}
-	r.members[p] = false
-	r.mu.Unlock()
 	defer func() {
 		r.mu.Lock()
 		delete(r.members, p)
 		r.notifyLocked()
-		log.Printf("离开 | %d/2", len(r.members))
+		log.Printf("离开 | %d/%d", len(r.members), capacity)
 		r.mu.Unlock()
 	}()
 	pc, err := r.api.NewPeerConnection(webrtc.Configuration{})
@@ -124,24 +198,28 @@ func (r *Room) serve(ws *websocket.Conn) {
 		return
 	}
 	defer pc.Close()
-	p.out, err = webrtc.NewTrackLocalStaticRTP(opus, "voice", "duo")
-	if err != nil {
-		return
-	}
-	sender, err := pc.AddTrack(p.out)
-	if err != nil {
-		return
-	}
-	go func() {
-		for {
-			if _, _, e := sender.ReadRTCP(); e != nil {
-				return
-			}
+	for i := 0; i < capacity-1; i++ {
+		track, err := webrtc.NewTrackLocalStaticRTP(opus, fmt.Sprintf("voice%d", i), fmt.Sprintf("duo%d", i))
+		if err != nil {
+			return
 		}
-	}()
+		p.out[i].track = track
+		sender, err := pc.AddTrack(track)
+		if err != nil {
+			return
+		}
+		go func() {
+			for {
+				if _, _, err := sender.ReadRTCP(); err != nil {
+					return
+				}
+			}
+		}()
+	}
+	var input sync.Once
 	pc.OnTrack(func(tr *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
 		if tr.Kind() == webrtc.RTPCodecTypeAudio {
-			r.forward(p, tr)
+			input.Do(func() { r.forward(p, tr) })
 		}
 	})
 	pc.OnConnectionStateChange(func(s webrtc.PeerConnectionState) {
@@ -156,7 +234,7 @@ func (r *Room) serve(ws *websocket.Conn) {
 		}
 		if s == webrtc.PeerConnectionStateConnected {
 			r.members[p] = true
-			log.Printf("已接通 | %d/2", len(r.members))
+			log.Printf("已接通 | %d/%d", len(r.members), capacity)
 			r.notifyLocked()
 		} else if s == webrtc.PeerConnectionStateDisconnected || s == webrtc.PeerConnectionStateClosed {
 			r.members[p] = false

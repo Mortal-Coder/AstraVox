@@ -12,7 +12,7 @@ function bindKeys(){
   send(ctrl,{type:'keys',code:[prefs.muteKey,prefs.deafKey,prefs.modeKey].join(',')});
 }
 function syncDuck(){
-  const key=attempt?.live&&peer&&prefs.duckKey!=='-'&&prefs.duckKey!==binding.value?prefs.duckKey:'';
+  const key=attempt?.live&&hasPeer()&&prefs.duckKey!=='-'&&prefs.duckKey!==binding.value?prefs.duckKey:'';
   if(duckWatch===key)return;
   clearTimeout(duckTimeout);duck=false;duckWatch=key;
   send(ctrl,{type:'duck',name:key,code:String(++duckRev)});
@@ -118,7 +118,8 @@ function readyFeatures(m){
   nativeShell=m.code==='native';bindKeys();
   if(m.invite&&prefs.automatic&&!sessionStorage.autoAttempted){
     sessionStorage.autoAttempted='1';
-    hint('3 秒后自动加入，点击右侧取消');
+    if(localStorage.lastCapacity==='4')selectCapacity(4);
+    hint('3 秒后自动加入'+capacity+'人房，点击右侧取消');
     $('cancelAuto').hidden=false;
     autoTimer=setTimeout(()=>{
       autoTimer=null;$('cancelAuto').hidden=true;

@@ -33,6 +33,8 @@ function cat(id,fur,shade,ear,bg,band){
 }
 cat('me','#def9f2','#7acdbc','#ed9c98','#245c61','#6ff7ce');
 cat('other','#ffdfab','#e09961','#dd836d','#574465','#ffc188');
+cat('third','#f0e5ff','#b59ee0','#dc98b0','#494675','#c7abff');
+cat('fourth','#d4efff','#78afdc','#ef999f','#254769','#89ceff');
 for(const h of [5,10,17,8,26,15,8,16,6]){
   const b=document.createElement('b'); b.style.height=h+'px'; $('wave').append(b);
 }
@@ -42,9 +44,44 @@ if (ticket) sessionStorage.ticket=ticket;
 history.replaceState(null,'','/');
 const effects=['echoCancellation','noiseSuppression','autoGainControl'];
 const settings=['gain','volume','name',...effects];
-const audio=$('audio');
+const outputs=[$('audio'),$('audio2'),$('audio3')];
+const audio=outputs[0];
+const seats=[$('other'),$('third'),$('fourth')].map(el=>({
+  el,name:el.querySelector('strong'),state:el.querySelector('span')
+}));
+let capacity=2, peers=[];
+const hasPeer=()=>peers.some(Boolean);
+function selectCapacity(n){
+  if(session)return;
+  capacity=n;
+  render();
+}
+for(const [id,n] of [['duo',2],['squad',4]]){
+  $(id).onclick=()=>{
+    if(session)return;
+    cancelAuto();selectCapacity(n);
+    hint(n===4?'四人模式需要新版服务端。请队友也选择四人，使用相同邀请码。':'与队友选择双人，使用同一份邀请码即可通话。');
+  };
+}
+function setRoster(m){
+  const next=[];
+  if(capacity===2){
+    if(m.name)next[0]={name:m.name,muted:!!m.muted};
+  }else{
+    for(const p of m.peers||[]){
+      if(Number.isInteger(p.slot)&&p.slot>=0&&p.slot<3&&p.name)next[p.slot]=p;
+    }
+  }
+  const joined=next.some((p,i)=>p.name!==peers[i]?.name);
+  const left=peers.some((p,i)=>p.name!==next[i]?.name);
+  if(joined||left){
+    if(!signalLost)cue('notifyPeer',joined);
+    if(hasPeer()!==next.some(Boolean))configureGate(true);
+  }
+  peers=next;render();
+}
 let ctrl, ready=false, muted=false, deaf=false, media=null, session=null, attempt=null;
-let counter=0, started=0, peer='', peerMuted=false, testing=false, acquiring=false;
+let counter=0, started=0, testing=false, acquiring=false;
 let pendingInput=0;
 // PTT authorization lasts only while the native side renews it. A scheduled
 // Web Audio cutoff also works when background JavaScript timers slow down.
@@ -55,7 +92,7 @@ binding.value=localStorage.talkKey||'F8';
 if(!binding.value)binding.value='F8';
 $('minTray').checked=localStorage.minTray!=='false';
 function canWatch(){
-  return ready && ptt && !muted && !acquiring && (testing || (attempt?.live && !!peer));
+  return ready && ptt && !muted && !acquiring && (testing || (attempt?.live && hasPeer()));
 }
 function blocked(){return muted || (ptt && (!held || Date.now()>=lease || !canWatch()))}
 function resetHold(){
@@ -124,7 +161,9 @@ const errors={
  invalid:'邀请码格式有误，请复制 invite.txt 的完整一行',
  pin:'证书不匹配或已过期，请核对系统时间和最新邀请码',
  denied:'邀请码已失效，请向房主索取最新邀请码',
- full:'房间已满，最多允许两人同时通话',
+ full:'房间已满，请等待队友离开后再加入',
+ room2:'当前为双人房，请切换双人。改成四人需要全部离房后重新加入。',
+ room4:'当前为四人房，请切换四人后重新加入。',
  offer:'音频协商失败，请更新 Edge 或重新加入',
  network:'无法连接服务器，请检查服务是否已启动及 TCP 端口',
  udp:'语音链路未接通，请检查公网 IP 和 UDP 端口',
@@ -146,7 +185,7 @@ function controls(){
     const m=JSON.parse(e.data);
     if(m.type==='ready'){
       ready=true;status('未连接');
-      document.title='同频 Duo '+clientVersion;
+      document.title='星语 '+clientVersion;
       trayAvailable=!!m.remember;
 
       if(!trayAvailable){$('minTray').checked=false;$('tray').title='系统托盘不可用'}
@@ -170,9 +209,20 @@ function render(){
   syncMic();desktopState();publishUpdate();
   const live=!!attempt?.live;
   for(const id of ['input',...effects])$(id).disabled=acquiring||!!$(id).title;
-  $('count').textContent=(live?(peer?2:1):0)+' / 2';
+  const squad=capacity===4;
+  $('count').textContent=(live?1+peers.filter(Boolean).length:0)+' / '+capacity;
+  $('duo').disabled=$('squad').disabled=!!session;
+  $('duo').setAttribute('aria-pressed',!squad);
+  $('squad').setAttribute('aria-pressed',squad);
+  document.querySelector('.pair').classList.toggle('squad',squad);
+  seats.forEach(({el,name},i)=>{
+    el.hidden=i>=capacity-1;
+    const text=peers[i]?.name;
+    name.textContent=text||(squad?'队友 '+(i+1):'队友');
+    name.title=text||'';
+    el.classList.toggle('vacant',!text);
+  });
   $('myName').textContent=($('name').value.trim()||'玩家')+'（我）';
-  $('peerName').textContent=peer||'队友';
   $('mute').setAttribute('aria-pressed',muted);
   $('mute').querySelector('span').textContent=muted?'已静音':'麦克风';
   $('deafen').setAttribute('aria-pressed',deaf);
@@ -184,15 +234,20 @@ function render(){
   $('test').disabled=installing()||!ready||!!session||acquiring;
   $('ear').hidden=!testing;$('ear').disabled=acquiring||deaf;
   $('test').textContent=testing?'结束测试':'测试麦克风';
-  document.querySelector('.pair').classList.toggle('duet',!!peer);
-  showLevels(0,0);
+  document.querySelector('.pair').classList.toggle('duet',hasPeer());
+  showLevels(0);
 }
-function showLevels(a,b){
-  const speaking=(smart?!!media?.gate?.open:a>.016)&&!blocked(), listening=b>.012&&!peerMuted&&!!peer;
+function showLevels(a){
+  const speaking=(smart?!!media?.gate?.open:a>.016)&&!blocked();
   $('me').classList.toggle('speaking',speaking);
-  $('other').classList.toggle('speaking',listening);
+  seats.forEach(({el,state},i)=>{
+    if(el.hidden)return;
+    const p=peers[i];
+    const speaking=!!p&&!p.muted&&level(attempt?.tracks[i]?.meter)>.012;
+    el.classList.toggle('speaking',speaking);
+    state.textContent=!p?'等待加入':p.muted?'已静音':speaking?'正在说话':'已入座';
+  });
   $('myState').textContent=muted?'麦克风已关闭':watch&&!held?'等待按键':testing?'测试中':!attempt?.live?'未入座':speaking?'正在说话':'已入座';
-  $('peerState').textContent=!peer?'等待加入':peerMuted?'对方已静音':listening?'正在说话':'已入座';
   $('level').style.width=Math.min(100,Math.sqrt(a)*155)+'%';
 }
 function updateVolumes(){
@@ -201,7 +256,10 @@ function updateVolumes(){
     $(id+'Value').textContent=el.value+'%';
     el.style.setProperty('--fill',el.value/(el.max||100)*100+'%');
   }
-  audio.volume=$('volume').value/100*(duck?prefs.duckLevel/100:1);audio.muted=deaf;
+  for(const el of outputs){
+    el.volume=$('volume').value/100*(duck?prefs.duckLevel/100:1);
+    el.muted=deaf;
+  }
   $('volumeValue').textContent=Math.round(audio.volume*100)+'%';
   $('deafen').querySelector('span').textContent=deaf?'已关闭':duck?'降音中':'耳机';
   $('deafen').classList.toggle('duck',duck&&!deaf);
@@ -212,7 +270,7 @@ function updateVolumes(){
     param.setValueAtTime(stop?0:$('gain').value/100,t);
     if(ptt&&!stop)param.setValueAtTime(0,t+Math.max(0,(lease-Date.now())/1000));
     if(media.raw)media.raw.getAudioTracks()[0].enabled=!stop;
-    media.out.stream.getAudioTracks()[0].enabled=!stop && !!peer && !!attempt?.live;
+    media.out.stream.getAudioTracks()[0].enabled=!stop && hasPeer() && !!attempt?.live;
   }
 }
 function toggleMute(){
@@ -249,8 +307,8 @@ async function devices(){
 }
 async function sink(){
   if(!audio.setSinkId)return;
-  try{await audio.setSinkId($('output').value);localStorage.setItem('output',$('output').value)}
-  catch{$('output').value='';localStorage.removeItem('output');await audio.setSinkId('').catch(()=>{});hint('所选输出设备不可用，已切换到系统默认设备',true)}
+  try{await Promise.all(outputs.map(el=>el.setSinkId($('output').value)));localStorage.setItem('output',$('output').value)}
+  catch{$('output').value='';localStorage.removeItem('output');await Promise.allSettled(outputs.map(el=>el.setSinkId('')));hint('所选输出设备不可用，已切换到系统默认设备',true)}
 }
 $('output').onchange=()=>{monitor(false);sink()};
 $('output').disabled=!audio.setSinkId;
@@ -334,16 +392,17 @@ function level(node){
 }
 setInterval(()=>{
   if(held&&Date.now()>=lease){resetHold();render()}
-  if(media && !document.hidden)showLevels(level(media.meter),level(attempt?.meter));
+  if(media && !document.hidden)showLevels(level(media.meter));
 },95);
 
 function clearCall(){
   const old=attempt;attempt=null;
   if(old){
     clearTimeout(old.timeout);clearTimeout(old.drop);
-    old.pc.close();old.ws.close();old.src?.disconnect();
+    old.pc.close();old.ws.close();old.tracks.forEach(t=>t.src.disconnect());
   }
-  audio.srcObject=null;peer='';peerMuted=false;syncMic();
+  for(const el of outputs)el.srcObject=null;
+  peers=[];syncMic();
   $('rtt').textContent='-- ms';$('loss').textContent='丢包 --';
 }
 function leave(reason=''){
@@ -355,7 +414,11 @@ function leave(reason=''){
 function retry(a,code){
   if(attempt!==a)return;
   lost();clearCall();
-  if(['invalid','pin','denied','offer'].includes(code)||(code==='full'&&!started)||++counter>4){leave(errors[code]||errors.network);return}
+  if(['invalid','pin','denied','offer','room2','room4'].includes(code)||(code==='full'&&!started)||++counter>4){
+    const incompatible=code==='offer'&&capacity===4;
+    leave(incompatible?'四人协商失败，请确认服务端已升级到 1.1.0 或以上。':errors[code]||errors.network);
+    return;
+  }
   status('重新连接中','pending');render();
   hint((errors[code]||errors.lost)+'，正在重试（'+counter+'/4）',true);
   session.timer=setTimeout(connect,Math.min(8,2**(counter-1))*1000);
@@ -364,7 +427,7 @@ async function connect(){
   if(!session||!media)return;
   const pc=new RTCPeerConnection({iceServers:[]});
   const ws=socket('call');
-  const a=attempt={pc,ws,live:false,sent:false};
+  const a=attempt={pc,ws,live:false,sent:false,tracks:[]};
   a.timeout=setTimeout(()=>retry(a,a.answered?'udp':'network'),15000);
   ws.onclose=()=>retry(a,'lost');
   ws.onmessage=async e=>{
@@ -372,11 +435,7 @@ async function connect(){
     const m=JSON.parse(e.data);
     if(m.type==='error'){retry(a,m.code);return}
     if(m.type==='storage')hint(errors.storage,true);
-    if(m.type==='peer'){
-      if(!!peer!==!!m.name&&!signalLost)cue('notifyPeer',!!m.name);
-      if(peer!==(m.name||''))configureGate(true);
-      peer=m.name||'';peerMuted=!!m.muted;render();
-    }
+    if(m.type==='peer')setRoster(m);
     if(m.type==='answer'){
       a.answered=true;
       try{await pc.setRemoteDescription({type:'answer',sdp:m.sdp})}
@@ -385,12 +444,16 @@ async function connect(){
   };
   pc.ontrack=e=>{
     if(attempt!==a)return;
-    const stream=new MediaStream([e.track]);
-    audio.srcObject=stream;
-    a.src=media.ctx.createMediaStreamSource(stream);
-    a.meter=media.ctx.createAnalyser();a.meter.fftSize=2048;
-    a.src.connect(a.meter);
-    audio.play().catch(()=>{if(attempt===a)hint('点击窗口恢复队友声音',true)});
+    const id=e.streams[0]?.id||'';
+    const slot=/^duo[0-2]$/.test(id)?Number(id.slice(-1)):pc.getTransceivers().indexOf(e.transceiver);
+    if(slot<0||slot>=capacity-1)return;
+    const el=outputs[slot],stream=new MediaStream([e.track]);
+    el.srcObject=stream;
+    a.tracks[slot]?.src.disconnect();
+    const src=media.ctx.createMediaStreamSource(stream);
+    const meter=media.ctx.createAnalyser();meter.fftSize=2048;
+    src.connect(meter);a.tracks[slot]={src,meter};
+    el.play().catch(()=>{if(attempt===a)hint('点击窗口恢复队友声音',true)});
   };
   pc.onconnectionstatechange=()=>{
     if(attempt!==a)return;
@@ -399,7 +462,9 @@ async function connect(){
       clearTimeout(a.timeout);clearTimeout(a.drop);counter=0;a.live=true;
       if(!started)started=Date.now();
       if(signalLost){signalLost=false;cue('notifyNet',true)}
-      status('语音已连接','live');render();hint('Opus  ·  32 kbps 目标码率  ·  服务器中转  ·  链路加密');
+      if(session.info.remember)localStorage.lastCapacity=String(capacity);
+      status('语音已连接','live');render();
+      hint('Opus  ·  '+(capacity===4?20:32)+' kbps 目标码率  ·  服务器中转  ·  链路加密');
     }else if(state==='failed')retry(a,'udp');
     else if(state==='disconnected'){
       lost();a.live=false;status('网络波动','pending');render();clearTimeout(a.drop);a.drop=setTimeout(()=>retry(a,'udp'),4000);
@@ -410,9 +475,11 @@ async function connect(){
     try{
       const stream=media.out.stream;
       const sender=pc.addTrack(stream.getAudioTracks()[0],stream);
+      // Reserve one receiving transceiver per remote seat before the first offer.
+      for(let i=1;i<capacity-1;i++)pc.addTransceiver('audio',{direction:'recvonly'});
       const params=sender.getParameters();
       if(params.encodings.length){
-        params.encodings[0].maxBitrate=32000;
+        params.encodings[0].maxBitrate=capacity===4?20000:32000;
         await sender.setParameters(params);
       }
       const offer=await pc.createOffer();
@@ -431,7 +498,7 @@ $('join').onclick=async()=>{
   if(!/^duo1\/[\d.]+:\d+\/[\w-]{43}\/[\w-]{43}$/.test(invite)){hint(errors.invalid,true);return}
   if(testing)release();
   $('invite').type='password';$('eye').title='显示邀请码';$('eye').setAttribute('aria-label','显示邀请码');
-  const current=session={info:{name,invite,remember:$('remember').checked}};
+  const current=session={info:{name,invite,capacity,remember:$('remember').checked}};
   counter=0;status('连接中','pending');hint('正在检查麦克风和服务器连接…');render();
   try{if(await openMic()&&session===current)await connect()}
   catch{if(session===current)leave(errors.mic)}
@@ -444,15 +511,17 @@ setInterval(async()=>{
   const a=attempt;if(!a?.live)return;
   const stats=await a.pc.getStats().catch(()=>null);
   if(!stats||attempt!==a)return;
+  let lost=0,received=0;
   for(const r of stats.values()){
     if(r.type==='candidate-pair'&&r.state==='succeeded'&&r.currentRoundTripTime!=null)$('rtt').textContent=Math.round(r.currentRoundTripTime*1000)+' ms';
     if(r.type==='inbound-rtp'&&r.kind==='audio'){
-      const lost=Math.max(0,r.packetsLost||0);
-      $('loss').textContent='丢包 '+(lost*100/Math.max(1,r.packetsReceived+lost)).toFixed(1)+'%';
+      lost+=Math.max(0,r.packetsLost||0);
+      received+=r.packetsReceived||0;
     }
   }
+  $('loss').textContent=lost+received?'丢包 '+(lost*100/(received+lost)).toFixed(1)+'%':'丢包 --';
 },1000);
-document.addEventListener('pointerdown',()=>{if(audio.paused&&audio.srcObject)audio.play().catch(()=>{})});
+document.addEventListener('pointerdown',()=>{for(const el of outputs)if(el.paused&&el.srcObject)el.play().catch(()=>{})});
 window.addEventListener('pagehide',()=>{leave();ctrl?.close()});
 navigator.mediaDevices.ondevicechange=()=>{monitor(false);devices().then(sink).catch(()=>{})};
 $('cancelAuto').onclick=cancelAuto;

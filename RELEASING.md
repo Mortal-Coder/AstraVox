@@ -23,6 +23,8 @@ python3 scripts/package.py
 
 ## 在线升级兼容性
 
+应用更名为星语后继续使用原仓库、Duo.exe、DuoServer.exe 及 Duo- 开头的压缩包文件名，以便原有客户端识别更新。
+
 客户端从 release.json 嵌入 client 版本号。每次更新客户端都必须提高该字段，不能高于 version。后续版本应保持 `Duo-Client-vX.Y.Z-Win64.zip` 命名及现有五个文件的名称和目录结构。客户端会校验 GitHub Release 附件的 SHA-256 摘要。仅服务端变更时请保留原客户端版本号，避免触发客户端更新。发布后核对 latest 指向目标正式版。
 
 ## 创建正式版本
@@ -35,7 +37,7 @@ python3 scripts/package.py
 ```bash
 git status
 git push origin main
-git tag -a v1.2.1 -m "同频 Duo v1.2.1"
+git tag -a v1.2.1 -m "星语 v1.2.1"
 git push origin refs/tags/v1.2.1
 ```
 

@@ -1,10 +1,10 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>同频 Duo · 双人语音</title><link rel="stylesheet" href="style.css"><link rel="icon" href="logo.svg"></head>
+<title>星语 · 小队语音</title><link rel="stylesheet" href="style.css"><link rel="icon" href="logo.svg"></head>
 <body>
 <div class="app">
-<header><div class="brand"><img src="logo.svg" alt="">同频 <span>DUO</span></div>
-<div class="status"><b id="dot"></b><span id="status">启动中</span></div><div class="stats"><i data-i="signal"></i><span id="rtt">-- ms</span><span id="loss">丢包 --</span></div><button id="gear" title="偏好设置"><i data-i="gear"></i><span id="gearText">设置</span></button><button id="tray" disabled title="收起到系统托盘，保持通话" aria-label="收起到托盘"><i data-i="tray"></i><span>收起到托盘</span></button><button id="quit" title="退出同频"><i data-i="quit"></i></button></header>
+<header><div class="brand"><img src="logo.svg" alt="">星语 <span>XINGYU</span></div>
+<div class="status"><b id="dot"></b><span id="status">启动中</span></div><div class="stats"><i data-i="signal"></i><span id="rtt">-- ms</span><span id="loss">丢包 --</span></div><button id="gear" title="偏好设置"><i data-i="gear"></i><span id="gearText">设置</span></button><button id="tray" disabled title="收起到系统托盘，保持通话" aria-label="收起到托盘"><i data-i="tray"></i><span>收起到托盘</span></button><button id="quit" title="退出星语"><i data-i="quit"></i></button></header>
 <main>
 <section class="room">
 <div class="sky">
@@ -13,14 +13,18 @@
 <linearGradient id="planet" x2=".6" y2="1"><stop stop-color="#ac98ff"/><stop offset="1" stop-color="#535789"/></linearGradient></defs>
 <rect width="560" height="330" fill="url(#stars)" opacity=".48"/>
 <g fill="none" stroke="#96afdf" stroke-width="1" opacity=".16" transform="rotate(-19 280 160)"><ellipse cx="280" cy="160" rx="360" ry="101"/><ellipse cx="280" cy="160" rx="395" ry="115" stroke-dasharray="3 8"/></g>
-<g transform="translate(482 57) rotate(-24)"><circle r="14" fill="url(#planet)"/><path d="M-13-4C-35-1-26 5 0 5S35-1 13-4" fill="none" stroke="#a0a8ea" stroke-width="3"/></g>
-<path d="M56 218l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM324 75l1 4 4 1-4 1-1 4-1-4-4-1 4-1zM153 59l1 4 4 1-4 1-1 4-1-4-4-1 4-1z" fill="#d2edff"/>
+<g transform="translate(385 53) rotate(-24)"><circle r="14" fill="url(#planet)"/><path d="M-13-4C-35-1-26 5 0 5S35-1 13-4" fill="none" stroke="#a0a8ea" stroke-width="3"/></g>
+<path d="M87 288l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM324 75l1 4 4 1-4 1-1 4-1-4-4-1 4-1zM211 73l1 4 4 1-4 1-1 4-1-4-4-1 4-1z" fill="#d2edff"/>
 </svg>
-<div class="top"><h2>双人频道</h2><span id="count">0 / 2</span><time id="clock">00:00</time></div>
+<div class="top"><div class="modes capacity" role="group" aria-label="房间人数">
+<button id="duo" aria-pressed="true">双人</button><button id="squad" aria-pressed="false">四人</button>
+</div><span id="count">0 / 2</span><time id="clock">00:00</time></div>
 <div class="pair">
 <div class="seat" id="me"><div class="portrait"></div><strong id="myName">我</strong><span id="myState">未入座</span></div>
 <div id="wave" aria-hidden="true"></div>
-<div class="seat orange" id="other"><div class="portrait"></div><strong id="peerName">队友</strong><span id="peerState">等待加入</span></div>
+<div class="seat orange" id="other"><div class="portrait"></div><strong>队友</strong><span>等待加入</span></div>
+<div class="seat lilac" id="third" hidden><div class="portrait"></div><strong>队友 2</strong><span>等待加入</span></div>
+<div class="seat blue" id="fourth" hidden><div class="portrait"></div><strong>队友 3</strong><span>等待加入</span></div>
 </div>
 </div>
 <div class="talk">
@@ -56,4 +60,4 @@
 <div id="shortcut">全局静音 <kbd>Ctrl + Alt + M</kbd></div>
 <button id="join" disabled><i data-i="phone"></i><span>加入语音</span></button>
 </footer>
-</div><audio id="audio" autoplay></audio><audio id="earAudio"></audio><script src="version.js"></script><script src="prefs.js"></script><script src="features.js"></script><script src="updates.js"></script><script src="app.js"></script></body></html>
+</div><audio id="audio" autoplay></audio><audio id="audio2" autoplay></audio><audio id="audio3" autoplay></audio><audio id="earAudio"></audio><script src="version.js"></script><script src="prefs.js"></script><script src="features.js"></script><script src="updates.js"></script><script src="app.js"></script></body></html>

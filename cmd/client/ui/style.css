@@ -80,3 +80,15 @@ aside{gap:16px}
 @media(max-width:600px){.stats{display:none}#gear{margin-left:auto}#tray{margin-left:0}.talk{padding:10px}.modes button{padding-inline:6px}}
 #gear.hasUpdate,#updateTab.hasUpdate{color:var(--mint)}
 .hasUpdate:after{content:'';width:6px;height:6px;background:var(--mint);border-radius:50%;box-shadow:0 0 7px #68f1c563}
+.capacity{background:#10192aab;border-color:#405072}
+.capacity button{font-weight:600;padding:7px 15px}
+.capacity button:disabled{opacity:.78}
+.capacity button[aria-pressed=true]{color:#142d28;background:var(--mint);opacity:1}
+.squad{grid-template-columns:repeat(4,minmax(0,1fr));margin-inline:0;gap:10px}
+.squad #wave{display:none}
+.squad .portrait{width:clamp(64px,9.3vw,104px);max-width:85%}
+.squad .seat strong{font-size:15px}
+.squad .vacant .portrait{opacity:.48;filter:saturate(.55)}
+.squad .vacant strong{color:#adbad1}
+.lilac{--tint:#ceb4ff}.blue{--tint:#89ceff}
+@media(max-width:480px){.squad{grid-template-columns:1fr 1fr;gap:18px}.squad .seat strong{margin-top:8px}.capacity button{padding-inline:9px}}

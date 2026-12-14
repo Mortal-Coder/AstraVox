@@ -89,7 +89,7 @@ var lastTip string
 
 func notify(op uintptr) bool {
 	text, _ := trayText.Load().(string)
-	text = "同频 Duo  ·  " + text
+	text = "星语  ·  " + text
 	if op == 1 && text == lastTip {
 		return true
 	}
@@ -117,7 +117,7 @@ func openMenu(h uintptr) {
 	state, _ := trayText.Load().(string)
 	mic := "切换麦克风静音"
 
-	names := []string{state, "显示主窗口", mic, "切换耳机静音", "离开语音", "偏好设置", "退出同频"}
+	names := []string{state, "显示主窗口", mic, "切换耳机静音", "离开语音", "偏好设置", "退出星语"}
 	for i, name := range names {
 		if i == 1 || i == 6 {
 			win("AppendMenuW", menu, 0x800, 0, 0)

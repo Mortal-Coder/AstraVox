@@ -45,7 +45,7 @@ func setup() (config, error) {
 	if !os.IsNotExist(err) {
 		return c, err
 	}
-	fmt.Print("Duo | 请输入云服务器公网 IPv4 地址 / Public IPv4: ")
+	fmt.Print("星语 | 请输入云服务器公网 IPv4 地址 / Public IPv4: ")
 	ip, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 	c.IP = strings.TrimSpace(ip)
 	c.Port = 48320
@@ -146,7 +146,7 @@ func run() error {
 	if err = os.WriteFile("invite.txt", []byte(invite.String()+"\r\n"), 0600); err != nil {
 		return err
 	}
-	log.Printf("Duo 1.0 | %s | TCP + UDP | 0/2 | 邀请码已写入 invite.txt，请保持此窗口运行", addr)
+	log.Printf("星语 1.1.0 | %s | TCP + UDP | 等待入房（默认双人，可选四人） | 邀请码已写入 invite.txt，请保持此窗口运行", addr)
 	return srv.Serve(tls.NewListener(netutil.LimitListener(tcp, 24), srv.TLSConfig))
 }
 func main() {

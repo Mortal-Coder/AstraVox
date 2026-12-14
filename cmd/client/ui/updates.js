@@ -56,7 +56,7 @@ async function installClient(auto=false){
       setUpdate('available','已暂停本次升级，空闲后可手动更新至 v'+update.version+'。');
       return;
     }
-    setUpdate('installing','校验通过，正在重启同频…');
+    setUpdate('installing','校验通过，正在重启星语…');
     render();
     await requestUpdate('install');
   }catch(e){

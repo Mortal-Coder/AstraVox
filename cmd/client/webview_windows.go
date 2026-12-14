@@ -201,12 +201,12 @@ func launch(url string) error {
 	}
 	home.url = url
 	prefs.url = strings.Split(url, "#")[0] + "settings.html#" + ticket
-	home.hwnd = create("同频 Duo "+clientVersion, 990, 795, 0)
+	home.hwnd = create("星语 "+clientVersion, 990, 795, 0)
 	if home.hwnd == 0 {
 		return errors.New("无法创建主窗口")
 	}
 	mainHWND.Store(home.hwnd)
-	prefs.hwnd = create("同频 Duo · 偏好设置", 710, 630, home.hwnd)
+	prefs.hwnd = create("星语 · 偏好设置", 710, 630, home.hwnd)
 	if prefs.hwnd == 0 {
 		return errors.New("无法创建设置窗口")
 	}

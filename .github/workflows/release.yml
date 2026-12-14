@@ -98,4 +98,4 @@ jobs:
           fi
           gh release create "$RELEASE_TAG" dist/release/*.zip dist/release/SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" "${tag_args[@]}" \
-            --title "同频 Duo $RELEASE_TAG" --notes-file "releases/$RELEASE_TAG.md"
+            --title "星语 $RELEASE_TAG" --notes-file "releases/$RELEASE_TAG.md"

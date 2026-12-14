@@ -39,7 +39,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestWindowsSelfUpdate(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "同频 Duo")
+	dir := filepath.Join(t.TempDir(), "星语")
 	if err := os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
