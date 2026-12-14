@@ -88,6 +88,7 @@ function keyStatus(){
 }
 function featureControls(){
   $('gear').onclick=()=>{
+    if(update.version)bus.postMessage({type:'showUpdates'});
     if(nativeShell)send(ctrl,{type:'settings'});
     else {settingsWin=window.open('settings.html#'+ticket,'duo-prefs','popup,width=690,height=590');settingsWin?.focus()}
   };
@@ -95,7 +96,9 @@ function featureControls(){
   $('smart').onclick=()=>setTalkMode('smart');
   $('ear').onclick=()=>monitor(!ear);
   bus.onmessage=({data:m})=>{
-    if(m.type==='sync')sharePrefs();
+    if(m.type==='sync'){sharePrefs();publishUpdate(true)}
+    if(m.type==='checkUpdate')checkUpdate();
+    if(m.type==='installUpdate')installClient();
     if(m.type==='preview')cue('',true);
     if(m.type==='close')send(ctrl,{type:'settings',code:'close'});
     if(m.type==='prefs'){
@@ -126,5 +129,6 @@ function readyFeatures(m){
 function cancelAuto(){
   if(!autoTimer)return;
   clearTimeout(autoTimer);autoTimer=null;$('cancelAuto').hidden=true;
+  publishUpdate();
   hint('已取消本次自动加入');
 }

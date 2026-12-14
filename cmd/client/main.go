@@ -25,6 +25,10 @@ var closeToTray atomic.Bool
 var badPin = errors.New("wrong pin")
 
 func main() {
+	if updaterMode() {
+		return
+	}
+	go cleanupInstaller()
 	port := "49182"
 	if devMode && os.Getenv("DUO_TEST_PORT") != "" {
 		port = os.Getenv("DUO_TEST_PORT")
@@ -42,6 +46,11 @@ func main() {
 	mux := http.NewServeMux()
 	root, _ := fs.Sub(ui, "ui")
 	mux.Handle("/", http.FileServerFS(root))
+	mux.Handle("/updates/", &updater{client: updateHTTP, install: installUpdate})
+	mux.HandleFunc("/version.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript")
+		w.Write([]byte("const clientVersion = '" + clientVersion + "';"))
+	})
 	mux.HandleFunc("/control", socket(control))
 	mux.HandleFunc("/call", socket(call))
 	srv := http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

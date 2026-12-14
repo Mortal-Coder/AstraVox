@@ -19,3 +19,15 @@ footer{position:static;margin-top:auto;justify-content:space-between;font-size:1
 #done,#play{border-radius:9px;background:var(--mint);color:#143328;font-size:14px;font-weight:600;padding:10px 24px}
 #play{margin-top:25px;background:#244440;color:var(--mint)}
 @media(max-width:560px){main{grid-template-columns:1fr}nav{flex-direction:row;padding:8px;justify-content:center}nav button{padding:8px 5px;font-size:12px}.brand,small{display:none}article{padding:14px}}
+.releaseCard{background:#111824;border:1px solid var(--border);border-radius:14px;padding:18px 20px;margin:19px 0 24px}
+.releaseCard .line{margin:0 0 8px;font-size:16px}
+#current{font-size:13px;color:var(--mint);letter-spacing:.4px}
+#updateStatus{min-height:44px;margin-bottom:10px}
+#updateStatus.bad{color:var(--red)}
+#updateStatus.available{color:var(--mint)}
+.updateActions{display:flex;gap:10px}
+.updateActions button{font-size:13px;font-weight:600;border-radius:8px;padding:10px 17px}
+#upgrade,#upgrade[hidden]+#check{background:var(--mint);color:#143328}
+#check{background:#263347;color:#e4ebf6}
+#updates .fx p{margin-bottom:6px;overflow-wrap:anywhere}
+@media(max-width:560px){nav{flex-wrap:wrap}}

@@ -49,3 +49,7 @@ func raiseExisting() bool      { return false }
 func bindHotkeys(s string) string { return "" }
 func openSettings(close bool)     {}
 func quitApp()                    {}
+
+func updaterMode() bool                  { return false }
+func cleanupInstaller()                  {}
+func installUpdate([]byte, string) error { return invalidRelease }

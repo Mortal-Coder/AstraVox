@@ -50,6 +50,8 @@ def main():
     for key in ("version", "client", "server"):
         if not re.fullmatch(SEMVER, meta[key], re.ASCII):
             raise SystemExit(f"Invalid version for {key}")
+    if tuple(map(int, meta["client"].split("."))) > tuple(map(int, meta["version"].split("."))):
+        raise SystemExit("Client version exceeds release version")
     tag = "v" + meta["version"]
     if args.tag is not None and args.tag != tag:
         raise SystemExit(f"Tag mismatch: expected {tag}, got {args.tag}")

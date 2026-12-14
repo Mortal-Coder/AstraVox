@@ -78,3 +78,5 @@ aside{gap:16px}
 #binding{width:108px}
 @media(max-width:925px){#talkState{display:none}.modes button{padding-inline:8px}#binding{margin-left:auto}header{gap:10px}}
 @media(max-width:600px){.stats{display:none}#gear{margin-left:auto}#tray{margin-left:0}.talk{padding:10px}.modes button{padding-inline:6px}}
+#gear.hasUpdate,#updateTab.hasUpdate{color:var(--mint)}
+.hasUpdate:after{content:'';width:6px;height:6px;background:var(--mint);border-radius:50%;box-shadow:0 0 7px #68f1c563}

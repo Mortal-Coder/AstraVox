@@ -12,6 +12,10 @@
 
 请仅连接可信的服务器。两段通话链路分别加密，服务器参与语音转发。请勿把邀请码、配置、密钥或含有这些信息的截图贴到公开仓库或 Issue 中。客户端使用自有协议，无法直接加入 Mumble、YY 或 Discord 房间。
 
+## 在线升级
+
+客户端 v1.3.0 起，在「设置 → 版本更新」可以检查更新、更新并重启，或选择启动时自动升级。默认仅检查并提醒。升级期间保留本机设置和邀请码。通话中不会自动升级。旧版用户请在 [最新正式版](https://github.com/Mortal-Coder/TongPin-Duo/releases/latest) 手动下载一次客户端。
+
 ## 构建
 
 Windows x64 安装 Go 1.26.12 后，在项目目录运行 build.cmd。需要联网下载 go.mod / go.sum 中锁定的 Go 模块。结果位于 dist 目录，需一起复制 Duo.exe 和 WebView2Loader.dll，随软件分发时请保留 THIRD-PARTY.txt。前端资源由 go:embed 嵌入，无需 npm。构建时不包含任何房间私钥。build.cmd 默认生成客户端与加载器，运行 build.cmd all 时额外构建原版服务端。

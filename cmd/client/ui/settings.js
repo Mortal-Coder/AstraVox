@@ -19,10 +19,36 @@ function tab(id){
 }
 for(const b of document.querySelectorAll('nav button'))b.onclick=()=>tab(b.dataset.pane);
 tab('sound');
+$('current').textContent='v'+clientVersion;
+$('version').textContent='DUO '+clientVersion;
+function updateInfo(){
+ $('modeInfo').textContent={
+  check:'发现新版本时，主窗口的「设置」会显示「有更新」。由你选择升级时间。',
+  auto:'启动后若发现新版，会自动下载并重启。自动入房、通话或测试麦克风时仅提醒。',
+  manual:'启动时不访问 GitHub。可随时点击「检查更新」。'
+ }[p.updateMode];
+}
+$('check').onclick=()=>bus.postMessage({type:'checkUpdate'});
+$('upgrade').onclick=()=>bus.postMessage({type:'installUpdate'});
+function paintUpdate(m){
+ const pending=['checking','downloading','installing'].includes(m.phase);
+ const blocked=m.busy&&m.version&&!pending;
+ $('updateTab').classList.toggle('hasUpdate',!!m.version);
+ $('upgrade').hidden=!m.version;
+ $('upgrade').disabled=pending||m.busy;
+ $('upgrade').textContent=m.phase==='downloading'?'正在下载…':m.phase==='installing'?'正在重启…':'更新并重启';
+ $('check').disabled=pending;
+ $('check').textContent=m.phase==='checking'?'检查中…':'检查更新';
+ $('updateStatus').textContent=blocked?'发现 v'+m.version+'。请先离开语音、结束测试或取消自动入房。':m.message;
+ $('updateStatus').classList.toggle('bad',m.phase==='error');
+ $('updateStatus').classList.toggle('available',!!m.version&&!blocked&&m.phase==='available');
+ if(m.open)tab('updates');
+}
 function status(msg,bad=false){$('saved').textContent=msg;$('saved').classList.toggle('bad',bad)}
 function pct(v){return Math.max(0,Math.min(100,(v+70)/70*100))+'%'}
 function paint(id){
  const el=$(id);
+ if(id==='updateMode')updateInfo();
  if(el.type==='checkbox')el.checked=p[id];else el.value=p[id];
  if(el.type==='range'){
   document.querySelector('output[for="'+id+'"]').textContent=el.value+el.dataset.unit;
@@ -43,7 +69,9 @@ for(const id in p){
  };
 }
 bus.onmessage=({data:m})=>{
- if(m.type==='sync'){
+ if(m.type==='update')paintUpdate(m);
+ else if(m.type==='showUpdates')tab('updates');
+ else if(m.type==='sync'){
   pttKey=m.ptt;
   $('duckKey').replaceChildren(new Option('禁用','-'),...m.keys.map(([v,t])=>new Option(t,v)));
   Object.assign(p,m.p);for(const id in p)paint(id);

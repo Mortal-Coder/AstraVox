@@ -146,12 +146,12 @@ function controls(){
     const m=JSON.parse(e.data);
     if(m.type==='ready'){
       ready=true;status('未连接');
-      document.title='同频 Duo 1.2';
+      document.title='同频 Duo '+clientVersion;
       trayAvailable=!!m.remember;
 
       if(!trayAvailable){$('minTray').checked=false;$('tray').title='系统托盘不可用'}
       if(m.invite){$('invite').value=m.invite;$('remember').checked=true}
-      readyFeatures(m);render();
+      readyFeatures(m);render();startUpdates();
     }else if(m.type==='keys'){missingKeys=m.code||'';keyStatus();sharePrefs()}
     else if(m.type==='mode')setTalkMode(ptt?'smart':smart?false:true);
     else if(m.type==='duckdown'||m.type==='duckup')duckEvent(m);
@@ -167,7 +167,7 @@ function controls(){
   ctrl.onclose=()=>{ready=false;leave(errors.bridge)};
 }
 function render(){
-  syncMic();desktopState();
+  syncMic();desktopState();publishUpdate();
   const live=!!attempt?.live;
   for(const id of ['input',...effects])$(id).disabled=acquiring||!!$(id).title;
   $('count').textContent=(live?(peer?2:1):0)+' / 2';
@@ -179,9 +179,9 @@ function render(){
   $('deafen').querySelector('span').textContent=deaf?'已关闭':'耳机';
   $('join').classList.toggle('leave',!!session);
   $('join').querySelector('span').textContent=session?(live?'离开语音':'取消连接'):'加入语音';
-  $('join').disabled=!ready||(!session&&acquiring);
+  $('join').disabled=installing()||!ready||(!session&&acquiring);
   for(const id of ['name','invite','remember','eye'])$(id).disabled=!!session;
-  $('test').disabled=!ready||!!session||acquiring;
+  $('test').disabled=installing()||!ready||!!session||acquiring;
   $('ear').hidden=!testing;$('ear').disabled=acquiring||deaf;
   $('test').textContent=testing?'结束测试':'测试麦克风';
   document.querySelector('.pair').classList.toggle('duet',!!peer);

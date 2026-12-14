@@ -2,7 +2,7 @@
 const defaults={
  threshold:-40,hold:350,limit:true,earLevel:16,duckKey:'Mouse5',duckLevel:10,
  muteKey:'AM',deafKey:'AL',modeKey:'AP',signalLevel:25,notifyMute:true,
- notifyPeer:true,notifyNet:true,closeTray:true,automatic:false
+ notifyPeer:true,notifyNet:true,closeTray:true,automatic:false,updateMode:'check'
 };
 function readPrefs(){
   let data={};

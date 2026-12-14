@@ -15,10 +15,15 @@ go mod verify
 go test ./...
 go vet ./...
 node tests/audio.cjs
+node tests/updates.cjs
 python3 scripts/package.py
 ```
 
 检查打包结果及 Windows 双机通话、托盘、热键、重连和升级兼容性。部署产生的文件必须留在仓库外。
+
+## 在线升级兼容性
+
+客户端从 release.json 嵌入 client 版本号。每次更新客户端都必须提高该字段，不能高于 version。后续版本应保持 `Duo-Client-vX.Y.Z-Win64.zip` 命名及现有五个文件的名称和目录结构。客户端会校验 GitHub Release 附件的 SHA-256 摘要。仅服务端变更时请保留原客户端版本号，避免触发客户端更新。发布后核对 latest 指向目标正式版。
 
 ## 创建正式版本
 

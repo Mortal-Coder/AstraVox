@@ -3,7 +3,7 @@
 <body><main>
 <nav><div class="brand"><img src="logo.svg" alt="">同频</div>
 <button data-pane="sound">声音处理</button><button data-pane="keys">快捷操作</button>
-<button data-pane="alerts">提示音</button><button data-pane="general">启动与托盘</button><small>DUO　1.2</small></nav>
+<button data-pane="alerts">提示音</button><button data-pane="general">启动与托盘</button><button data-pane="updates" id="updateTab">版本更新</button><small id="version"></small></nav>
 <article>
 <div id="sound">
 <h1>声音处理</h1>
@@ -42,5 +42,23 @@
 <div class="fx"><label>关闭主窗口时收起到托盘<input type="checkbox" id="closeTray"></label></div>
 <p>开启后，点右上角 × 仍会保持语音。彻底退出请右键托盘图标，选择「退出同频」。最小化行为可在主窗口单独设置。</p>
 </div>
+<div id="updates" hidden>
+<h1>版本更新</h1>
+<div class="releaseCard">
+<div class="line"><b>同频 Duo</b><span id="current"></span></div>
+<p id="updateStatus" role="status" aria-live="polite">从 GitHub 获取最新正式版</p>
+<div class="updateActions">
+<button id="upgrade" hidden>更新并重启</button>
+<button id="check" disabled>检查更新</button>
+</div></div>
+<label>启动时<select id="updateMode">
+<option value="check">检查并提醒</option>
+<option value="auto">空闲时自动升级</option>
+<option value="manual">不检查，仅手动</option>
+</select></label>
+<p id="modeInfo"></p>
+<div class="fx"><b>更新来源</b><p>GitHub Releases · Mortal-Coder/TongPin-Duo</p>
+<p>仅升级 Windows 客户端。下载后自动校验 SHA-256，保留本机设置和已保存的邀请码。</p></div>
+</div>
 <footer><span id="saved" role="status">更改自动保存</span><button id="done">完成</button></footer>
-</article></main><script src="prefs.js"></script><script src="settings.js"></script></body></html>
+</article></main><script src="version.js"></script><script src="prefs.js"></script><script src="settings.js"></script></body></html>
