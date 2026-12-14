@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.dll binary
+*.ico binary
+*.syso binary
+
+THIRD-PARTY.txt whitespace=-blank-at-eol

@@ -1,0 +1,86 @@
+name: Windows build and release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: '留空只检查。正式发布时输入与 release.json 匹配的新标签，例如 v1.2.0'
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Test voice code and check the Windows build
+        run: |
+          go mod download
+          go mod verify
+          go test -mod=readonly ./...
+          go vet ./...
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -mod=readonly ./cmd/...
+          for file in cmd/client/ui/*.js; do node --check "$file"; done
+          node tests/audio.cjs
+
+  release:
+    needs: check
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.release_tag != '')
+    env:
+      RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ inputs.release_tag || github.ref_name }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Validate tag, build archives and verify checksums
+        run: |
+          go mod download
+          go mod verify
+          python3 scripts/package.py --tag "$RELEASE_TAG"
+          (cd dist/release && sha256sum --check SHA256SUMS.txt)
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag_args=(--verify-tag)
+          if [[ "$GITHUB_EVENT_NAME" = workflow_dispatch ]]; then
+            if git ls-remote --exit-code --tags origin "refs/tags/$RELEASE_TAG" > /dev/null; then
+              echo "Tag already exists. Use the original tag workflow."
+              exit 1
+            else
+              status=$?
+              if [[ "$status" != 2 ]]; then exit "$status"; fi
+            fi
+            tag_args=(--target "$GITHUB_SHA")
+          fi
+          gh release create "$RELEASE_TAG" dist/release/*.zip dist/release/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" "${tag_args[@]}" \
+            --title "同频 Duo $RELEASE_TAG" --notes-file "releases/$RELEASE_TAG.md"

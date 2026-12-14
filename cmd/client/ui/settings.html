@@ -1,0 +1,46 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>同频 · 偏好设置</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="settings.css"><link rel="icon" href="logo.svg"></head>
+<body><main>
+<nav><div class="brand"><img src="logo.svg" alt="">同频</div>
+<button data-pane="sound">声音处理</button><button data-pane="keys">快捷操作</button>
+<button data-pane="alerts">提示音</button><button data-pane="general">启动与托盘</button><small>DUO　1.2</small></nav>
+<article>
+<div id="sound">
+<h1>声音处理</h1>
+<p>在主窗口选择「智能发言」，声音超过门限后自动开麦。</p>
+<div class="line"><b>麦克风电平</b><span id="db">未采集</span></div>
+<div class="bar"><div id="power"></div><i id="mark"></i></div>
+<label>触发门限<output for="threshold"></output></label>
+<input type="range" id="threshold" min="-65" max="-12" data-unit=" dBFS">
+<p>把门限调到略高于环境噪声，轻声说话时仍能越过白线。</p>
+<label>延迟关麦<output for="hold"></output></label>
+<input type="range" id="hold" min="100" max="1500" step="50" data-unit=" ms">
+<div class="fx"><label>麦克风峰值保护<input id="limit" type="checkbox"></label></div>
+<label>耳返音量<output for="earLevel"></output></label>
+<input type="range" id="earLevel" min="0" max="60" data-unit="%">
+<p>戴好耳机后，在主窗口点击「测试麦克风」，再点「开启耳返」。</p>
+</div>
+<div id="keys" hidden><h1>快捷操作</h1>
+<p>组合键全局生效，按键发言的按住键在主窗口设置。</p>
+<label>麦克风静音<select id="muteKey"></select></label>
+<label>耳机静音<select id="deafKey"></select></label>
+<label>轮换发言模式<select id="modeKey"></select></label>
+<div class="fx"><label>按住降低队友音量<select id="duckKey"></select></label></div>
+<label>按住期间保留原音量的<output for="duckLevel"></output></label>
+<input id="duckLevel" type="range" min="0" max="80" step="5" data-unit="%">
+<p>只调整队友音量，不影响你的麦克风。松开按键恢复，设为 0% 可临时静音。</p><p id="conflict"></p></div>
+<div id="alerts" hidden><h1>提示音</h1><p>提示音在本机播放，不会混入语音发送轨道。</p>
+<div class="fx"><label>手动开麦 / 静音<input type="checkbox" id="notifyMute"></label>
+<label>队友加入 / 离开<input type="checkbox" id="notifyPeer"></label>
+<label>网络中断 / 重连成功<input type="checkbox" id="notifyNet"></label></div>
+<label>提示音音量<output for="signalLevel"></output></label>
+<input type="range" id="signalLevel" min="0" max="100" data-unit="%">
+<button id="play">试听提示音</button></div>
+<div id="general" hidden><h1>启动与托盘</h1>
+<div class="fx"><label>启动时自动加入上次房间<input type="checkbox" id="automatic"></label></div>
+<p>先在主窗口勾选「记住邀请码」并成功加入一次。自动加入会启动麦克风并使用上次发言模式，自由发言下队友可直接听见你。</p>
+<div class="fx"><label>关闭主窗口时收起到托盘<input type="checkbox" id="closeTray"></label></div>
+<p>开启后，点右上角 × 仍会保持语音。彻底退出请右键托盘图标，选择「退出同频」。最小化行为可在主窗口单独设置。</p>
+</div>
+<footer><span id="saved" role="status">更改自动保存</span><button id="done">完成</button></footer>
+</article></main><script src="prefs.js"></script><script src="settings.js"></script></body></html>

@@ -1,2 +1,56 @@
-# TongPin-Duo
-同频 Duo · 为两人开黑设计的轻量 Windows 语音软件，支持自建服务器、按键发言、智能音量门限和后台托盘。
+# 同频 Duo
+
+两人开黑用的 Windows x64 语音软件。两台游戏电脑各运行一个客户端，语音经自建 Windows 服务器中转。支持自由发言、按键发言和按音量触发的智能发言，可调节回声消除、降噪、输入增益和队友音量。切到后台后可用托盘和全局快捷键控制通话。
+
+[客户端使用](CLIENT.md) · [服务端部署](SERVER.md) · [版本记录](CHANGELOG.md) · [发布流程](RELEASING.md) · [测试记录](TESTS.md)
+
+## 快速开始
+
+1. 打开仓库的 [Releases](https://github.com/Mortal-Coder/TongPin-Duo/releases) 页面，在对应版本的 **Assets** 下载 Windows 压缩包。首次部署时按[服务端说明](SERVER.md)启动 DuoServer.exe，将邀请码私下发给队友。已有 1.0 服务端可直接沿用。
+2. 两台游戏电脑分别完整解压客户端，保持 Duo.exe 与 WebView2Loader.dll 在同一目录。启动 Duo.exe，测试麦克风，按需切换发言模式。初次启动默认为自由发言，按键发言默认使用 F8。
+3. 使用同一邀请码加入房间。关闭窗口默认收起到托盘并保持通话。结束通话请离开房间或从托盘退出。
+
+请仅连接可信的服务器。两段通话链路分别加密，服务器参与语音转发。请勿把邀请码、配置、密钥或含有这些信息的截图贴到公开仓库或 Issue 中。客户端使用自有协议，无法直接加入 Mumble、YY 或 Discord 房间。
+
+## 构建
+
+Windows x64 安装 Go 1.26.12 后，在项目目录运行 build.cmd。需要联网下载 go.mod / go.sum 中锁定的 Go 模块。结果位于 dist 目录，需一起复制 Duo.exe 和 WebView2Loader.dll，随软件分发时请保留 THIRD-PARTY.txt。前端资源由 go:embed 嵌入，无需 npm。构建时不包含任何房间私钥。build.cmd 默认生成客户端与加载器，运行 build.cmd all 时额外构建原版服务端。
+
+在 Linux 或 macOS 的 Bash 环境可交叉编译。
+
+```bash
+go mod verify
+go test -buildvcs=false ./...
+mkdir -p dist
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w -H=windowsgui" -o dist/Duo.exe ./cmd/client
+cp runtime/WebView2Loader.dll dist/
+GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -buildvcs=false -trimpath -ldflags="-s -w" -o dist/DuoServer.exe ./cmd/server
+```
+
+图标资源由 assets/Duo.ico 生成。两个 icon_windows_amd64.syso 均只含 Windows 资源。重建时在项目根目录分别运行以下两条命令。
+
+```text
+go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico assets/Duo.ico -o cmd/client/icon_windows_amd64.syso
+go run github.com/akavel/rsrc@v0.10.2 -arch amd64 -ico assets/Duo.ico -o cmd/server/icon_windows_amd64.syso
+```
+
+## 结构
+
+- cmd/client/webview_windows.go 管理原生主窗口、独立设置窗口、Windows 消息循环、组合热键与 WebView2 生命周期。仅支持 amd64，使用 WebView2.h 基础 COM 接口。两个视图共用配置目录，分别限制在自己的本地页面。设置窗口在第一次打开时创建。
+- runtime/WebView2Loader.dll 取自 Microsoft.Web.WebView2 1.0.3537.50 的 build/native/x64 目录，SHA-256 为 2f965e10aed3b356a408978a0e6d74eb86e3e722dd008fa9ad39f68884479e85。系统还需 WebView2 常青版运行时。详见 [微软部署说明](https://learn.microsoft.com/microsoft-edge/webview2/concepts/distribution)。
+- cmd/client/tray_windows.go 和 desktop.go 处理托盘和按住键。发言与降音仅在需要时轮询选定键，不发送按键到云端。控制消息合并以兼容 1.0 服务器的频率限制。
+- cmd/client/main.go 内嵌界面并在回环地址提供本地控制通道。校验 Origin、会话令牌与远端证书指纹。native_windows.go 处理 DPAPI 保存。非 Windows 测试宿主只在进程内存中模拟保存。
+- ui/app.js 管理设备、音频图与 WebRTC。ui/gate.js 在 AudioWorklet 线程执行指数平滑、门限滞回、约 24 ms 的智能模式预缓冲、关麦延时和峰值保护。门控通过输出静音样本工作，不发送高频状态消息。耳返仅在本机测试图中分支。
+- ui/features.js、prefs.js 和 settings.js 使用本地配置与 BroadcastChannel 同步两个窗口。启动自动加入默认关闭，音效单独合成和播放。
+- cmd/server 使用 Pion 的 ICE Lite 与共享 UDP 端口，限制单个房间两位成员。每个客户端只与服务器建立连接，服务器转发语音包并处理新旧发言者之间的 RTP 序号和时间戳。服务端无需声卡。信令走 TCP 48320，媒体走 UDP 48320。无 TCP 语音回退。
+- internal/shared 包含邀请码格式与信令消息。邀请码中依次为版本、服务地址、证书 SHA-256 指纹、随机 256 位房间密钥。密钥不会传给另一位玩家的客户端，玩家各自从受信渠道获取邀请码。
+- tests/smoke.py 在临时目录内运行本地回环测试，结束后关闭子进程。不要把运行过的服务端目录直接打包分享。
+
+## 技术参考
+
+- [Opus 及推荐码率](https://www.rfc-editor.org/rfc/rfc7587.html)
+- [WebRTC 安全架构](https://www.rfc-editor.org/rfc/rfc8827.html)
+- [Pion WebRTC](https://pkg.go.dev/github.com/pion/webrtc/v4)
+- [媒体采集限制](https://developer.mozilla.org/en-US/docs/Web/API/MediaTrackConstraints)
+- [Windows DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata)
+- [Windows Server 硬件要求](https://learn.microsoft.com/en-us/windows-server/get-started/hardware-requirements)

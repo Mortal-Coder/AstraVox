@@ -1,0 +1,44 @@
+# 维护 GitHub Releases
+
+`main` 用于日常提交。提交到主分支、向主分支发起 PR 或留空标签手动运行工作流只做检查。可通过 Git 标签或 GitHub 网页创建 Release。用户从 Releases 下载更新，客户端不会自动下载安装。
+
+## 准备版本
+
+1. 在最新的 `main` 上完成修改与实机测试。修复问题递增补丁号，增加兼容功能递增次版本号，发布不兼容的变更递增主版本号。
+2. 修改 [release.json](release.json) 的 `version` 和确有变更的组件号。只更新客户端时保留服务端版本。同步修改受影响的界面、文档和 [CHANGELOG.md](CHANGELOG.md)。
+3. 新建 `releases/vX.Y.Z.md`，写明新增、修复、升级操作及服务端兼容性。对照 [v1.2.0](releases/v1.2.0.md)。仅在核实并替换 WebView2 加载器后更新其校验值。
+4. 本地安装 Go 1.26.12、Node.js 与 Python 3。运行以下命令检查并打包。Windows 可将 python3 换为 py -3。若 dist/release 已有产物，请先移至其他目录。
+
+```bash
+go mod download
+go mod verify
+go test ./...
+go vet ./...
+node tests/audio.cjs
+python3 scripts/package.py
+```
+
+检查打包结果及 Windows 双机通话、托盘、热键、重连和升级兼容性。部署产生的文件必须留在仓库外。
+
+## 创建正式版本
+
+将改动提交并推送到 main，确认该提交的 Actions 检查通过。以下方法任选其一，以将来的 1.2.1 修复版为例，执行时替换为实际版本号。
+
+- 网页发布。在 **Actions → Windows build and release → Run workflow** 选择 main，输入 `v1.2.1` 并运行。工作流会核对版本并在本次运行选定的提交上创建新标签。已存在的标签不能重复创建。
+- 命令行发布。在同一提交上创建标签并推送。
+
+```bash
+git status
+git push origin main
+git tag -a v1.2.1 -m "同频 Duo v1.2.1"
+git push origin refs/tags/v1.2.1
+```
+
+在 **Actions → Windows build and release** 检查标签对应的任务。工作流要求允许 GitHub Actions 运行，发布任务需要仓库内容写入权限。工作流校验标签、更新说明和 DLL，构建两个包并生成 SHA256SUMS.txt。检查 Releases 中的三个附件，在 Windows 下载目录用 PowerShell 计算哈希值，与对应行逐一核对。
+
+```powershell
+Get-FileHash .\\Duo-*.zip -Algorithm SHA256
+Get-Content .\\SHA256SUMS.txt
+```
+
+遇到暂时网络故障可在 Actions 重跑失败任务。若需要修改已发布代码，请发布新补丁版本，保留旧标签与旧附件供回退。需要恢复客户端时退出程序，再完整解压上一个兼容版本。
