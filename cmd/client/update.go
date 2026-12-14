@@ -20,8 +20,9 @@ import (
 	"duo"
 )
 
-const repo = "Mortal-Coder/TongPin-Duo"
-const latestURL = "https://api.github.com/repos/" + repo + "/releases/latest"
+// Pin the repository identity so renaming the project cannot change the update source.
+const releasesAPI = "https://api.github.com/repositories/1495682863/releases"
+const latestURL = releasesAPI + "/latest"
 const maxPackage = 32 << 20
 
 var clientVersion = duo.ClientVersion()
@@ -29,13 +30,14 @@ var semver = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[
 var invalidRelease = errors.New("发布包校验失败，请稍后重新检查或手动下载")
 var updateHTTP = &http.Client{CheckRedirect: func(r *http.Request, via []*http.Request) error {
 	u := r.URL
-	if len(via) > 5 || u.Scheme != "https" || u.User != nil || (u.Host != "release-assets.githubusercontent.com" && u.Host != "objects.githubusercontent.com" && u.Host != "github.com") {
+	if len(via) == 0 || via[0].URL.String() == latestURL || len(via) > 5 || u.Scheme != "https" || u.User != nil || (u.Host != "release-assets.githubusercontent.com" && u.Host != "objects.githubusercontent.com") {
 		return invalidRelease
 	}
 	return nil
 }}
 
 type asset struct {
+	ID     int64 `json:"id"`
 	Name   string
 	Digest string
 	Size   int64
@@ -46,8 +48,8 @@ type release struct {
 	Assets            []asset
 }
 type candidate struct {
-	version, url, digest string
-	size                 int64
+	version, tag, url, digest string
+	size                      int64
 }
 
 func newer(a, b string) bool {
@@ -81,7 +83,7 @@ func selectClient(r release) (candidate, error) {
 			continue
 		}
 		// A server-only release can retain the previous client asset.
-		if c.version != "" || !semver.MatchString(v) || newer(v, tag) {
+		if a.ID <= 0 || c.version != "" || !semver.MatchString(v) || newer(v, tag) {
 			return candidate{}, invalidRelease
 		}
 		digest, ok := strings.CutPrefix(a.Digest, "sha256:")
@@ -89,7 +91,10 @@ func selectClient(r release) (candidate, error) {
 		if !ok || err != nil || len(raw) != sha256.Size || a.Size < 1 || a.Size > maxPackage {
 			return candidate{}, invalidRelease
 		}
-		c = candidate{v, "https://github.com/" + repo + "/releases/download/" + r.Tag + "/" + a.Name, digest, a.Size}
+		c = candidate{
+			version: v, tag: r.Tag, digest: digest, size: a.Size,
+			url: releasesAPI + "/assets/" + strconv.FormatInt(a.ID, 10),
+		}
 	}
 	if c.version == "" {
 		return c, invalidRelease
@@ -102,7 +107,12 @@ func getReleaseData(ctx context.Context, client *http.Client, url string, limit 
 	if err != nil {
 		return nil, invalidRelease
 	}
-	req.Header.Set("User-Agent", "TongPin-Duo/"+clientVersion)
+	req.Header.Set("User-Agent", "AstraVox/"+clientVersion)
+	if url == latestURL {
+		req.Header.Set("Accept", "application/vnd.github+json")
+	} else {
+		req.Header.Set("Accept", "application/octet-stream")
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, errors.New("无法连接 GitHub，请检查网络后重试")

@@ -1,6 +1,6 @@
 # 维护 GitHub Releases
 
-`main` 用于日常提交。提交到主分支、向主分支发起 PR 或留空标签手动运行工作流只做检查。可通过 Git 标签或 GitHub 网页创建 Release。用户从 Releases 下载更新，客户端不会自动下载安装。
+`main` 用于日常提交。提交到主分支、向主分支发起 PR 或留空标签手动运行工作流只做检查。可通过 Git 标签或 GitHub 网页创建 Release。客户端默认启动时检查并提醒，也可选择空闲时自动升级。
 
 ## 准备版本
 
@@ -23,7 +23,7 @@ python3 scripts/package.py
 
 ## 在线升级兼容性
 
-应用更名为星语后继续使用原仓库、Duo.exe、DuoServer.exe 及 Duo- 开头的压缩包文件名，以便原有客户端识别更新。
+AstraVox 客户端 v1.4.2 起按 GitHub 仓库 ID 1495682863 访问 `https://api.github.com/repositories/1495682863/releases/latest`。按附件 ID 从同一仓库的 `releases/assets/{id}` 下载，校验大小、SHA-256 和压缩包内容。仓库更名时请同步检查设置页及文档中的展示名称和公开链接。继续使用 Duo.exe、DuoServer.exe 及 Duo- 开头的压缩包文件名。
 
 客户端从 release.json 嵌入 client 版本号。每次更新客户端都必须提高该字段，不能高于 version。后续版本应保持 `Duo-Client-vX.Y.Z-Win64.zip` 命名及现有五个文件的名称和目录结构。客户端会校验 GitHub Release 附件的 SHA-256 摘要。仅服务端变更时请保留原客户端版本号，避免触发客户端更新。发布后核对 latest 指向目标正式版。
 

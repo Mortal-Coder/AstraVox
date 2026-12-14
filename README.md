@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-1. 打开仓库的 [Releases](https://github.com/Mortal-Coder/TongPin-Duo/releases) 页面，在对应版本的 **Assets** 下载 Windows 压缩包。首次部署时按[服务端说明](SERVER.md)启动 DuoServer.exe，将邀请码私下发给队友。仅双人模式可沿用服务端 1.0。四人模式请升级到服务端 1.1.0，保留原 server.json。
+1. 打开仓库的 [Releases](https://github.com/Mortal-Coder/AstraVox/releases) 页面，在对应版本的 **Assets** 下载 Windows 压缩包。首次部署时按[服务端说明](SERVER.md)启动 DuoServer.exe，将邀请码私下发给队友。仅双人模式可沿用服务端 1.0。四人模式请升级到服务端 1.1.0，保留原 server.json。
 2. 各台游戏电脑分别完整解压客户端，保持 Duo.exe 与 WebView2Loader.dll 在同一目录。启动 Duo.exe，测试麦克风，按需切换发言模式。初次启动默认为自由发言，按键发言默认使用 F8。
 3. 所有人在左上角选择相同的「双人」或「四人」模式，使用同一邀请码加入房间。首位加入者决定本次容量，全部离开后可切换。关闭窗口默认收起到托盘并保持通话。结束通话请离开房间或从托盘退出。
 
@@ -18,7 +18,9 @@
 
 ## 在线升级
 
-客户端 v1.3.0 起，在「设置 → 版本更新」可以检查更新、更新并重启，或选择启动时自动升级。默认仅检查并提醒。升级期间保留本机设置和邀请码。通话中不会自动升级。旧版用户请在 [最新正式版](https://github.com/Mortal-Coder/TongPin-Duo/releases/latest) 手动下载一次客户端。
+**仓库更名后，使用 v1.4.1 或更早版本的玩家请[手动下载一次客户端](https://github.com/Mortal-Coder/AstraVox/releases/latest)。** 从托盘退出旧版，完整解压新版后运行 Duo.exe。原设置和已保存的邀请码会保留。服务端无需因仓库改名而升级。
+
+从 v1.4.2 起，客户端通过固定的 GitHub 仓库 ID 查询最新正式版。在「设置 → 版本更新」可以检查更新、更新并重启，或选择空闲时自动升级。默认仅检查并提醒，通话中不会自动升级。
 
 ## 构建
 

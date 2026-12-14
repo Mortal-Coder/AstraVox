@@ -45,15 +45,40 @@ func TestClientSelection(t *testing.T) {
 	if !newer("1.10.0", "1.9.9") {
 		t.Fatal("numeric comparison")
 	}
-	a := asset{"Duo-Client-v1.3.0-Win64.zip", "sha256:" + strings.Repeat("0", 64), 50}
+	a := asset{ID: 123, Name: "Duo-Client-v1.3.0-Win64.zip", Digest: "sha256:" + strings.Repeat("0", 64), Size: 50}
 	r := release{Tag: "v1.4.0", Assets: []asset{{Name: "Duo-Server-v1.4.0-Win64.zip"}, a}}
 	c, err := selectClient(r)
-	if err != nil || c.version != "1.3.0" || !strings.HasSuffix(c.url, "/v1.4.0/"+a.Name) {
+	if err != nil || c.version != "1.3.0" || c.tag != r.Tag || c.url != "https://api.github.com/repositories/1495682863/releases/assets/123" {
 		t.Fatal(c, err)
 	}
 	for _, invalid := range []release{{Tag: r.Tag, Draft: true, Assets: r.Assets}, {Tag: r.Tag, Prerelease: true, Assets: r.Assets}, {Tag: "v1.1.0", Assets: r.Assets}, {Tag: r.Tag, Assets: []asset{a, a}}, {Tag: r.Tag, Assets: []asset{{Name: a.Name}}}, {Tag: r.Tag, Assets: r.Assets[:1]}} {
 		if _, err = selectClient(invalid); err == nil {
 			t.Fatal(invalid)
+		}
+	}
+}
+
+func TestReleaseSource(t *testing.T) {
+	for _, id := range []int64{0, -1} {
+		a := asset{ID: id, Name: "Duo-Client-v1.4.2-Win64.zip", Digest: "sha256:" + strings.Repeat("0", 64), Size: 42}
+		if _, err := selectClient(release{Tag: "v1.4.2", Assets: []asset{a}}); err == nil {
+			t.Fatal("invalid asset ID", id)
+		}
+	}
+	for _, tt := range []struct {
+		src, dest string
+		ok        bool
+	}{
+		{latestURL, "https://release-assets.githubusercontent.com/test", false},
+		{releasesAPI + "/assets/123", "https://release-assets.githubusercontent.com/test", true},
+		{releasesAPI + "/assets/123", "https://github.com/another/repo", false},
+		{releasesAPI + "/assets/123", "https://release-assets.githubusercontent.com.example.org/test", false},
+		{releasesAPI + "/assets/123", "http://release-assets.githubusercontent.com/test", false},
+	} {
+		src := httptest.NewRequest("GET", tt.src, nil)
+		dst := httptest.NewRequest("GET", tt.dest, nil)
+		if (updateHTTP.CheckRedirect(dst, []*http.Request{src}) == nil) != tt.ok {
+			t.Fatal(tt)
 		}
 	}
 }
@@ -65,7 +90,7 @@ func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { retu
 func TestUpdateBridge(t *testing.T) {
 	data, hash := testArchive([]byte("MZtest"), "")
 	const next = "999.0.0"
-	a := asset{"Duo-Client-v" + next + "-Win64.zip", "sha256:" + hash, int64(len(data))}
+	a := asset{ID: 456, Name: "Duo-Client-v" + next + "-Win64.zip", Digest: "sha256:" + hash, Size: int64(len(data))}
 	r := release{Tag: "v" + next, Assets: []asset{a}}
 	u := updater{client: &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
 		if req.Header.Get("Authorization") != "" {
@@ -73,9 +98,15 @@ func TestUpdateBridge(t *testing.T) {
 		}
 		var b []byte
 		switch req.URL.String() {
-		case latestURL:
+		case "https://api.github.com/repositories/1495682863/releases/latest":
+			if req.Header.Get("Accept") != "application/vnd.github+json" {
+				t.Fatal("missing metadata header")
+			}
 			b, _ = json.Marshal(r)
-		case "https://github.com/" + repo + "/releases/download/v" + next + "/" + a.Name:
+		case "https://api.github.com/repositories/1495682863/releases/assets/456":
+			if req.Header.Get("Accept") != "application/octet-stream" {
+				t.Fatal("missing asset header")
+			}
 			b = data
 		default:
 			t.Fatal(req.URL)
@@ -121,6 +152,11 @@ func TestUpdateBridge(t *testing.T) {
 	if run("download") != nil || run("install") != nil || run("install") == nil || installed != 1 {
 		t.Fatal("expected exactly one install")
 	}
+	r.Assets[0].ID++
+	if run("download") == nil {
+		t.Fatal("accepted a different asset ID")
+	}
+	r.Assets[0].ID--
 	r.Assets[0].Size++
 	if run("download") == nil {
 		t.Fatal("changed asset")

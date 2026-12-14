@@ -1,4 +1,4 @@
-# 星语 AstraVox 1.4.1 ｜ 双人及四人语音 · Windows x64
+# 星语 AstraVox 1.4.2 ｜ 双人及四人语音 · Windows x64
 
 「同频 Duo」现名「星语 AstraVox」，仍使用原来的 Duo.exe、更新通道及本地配置目录。
 
@@ -11,7 +11,9 @@
 
 ## 客户端更新
 
-从 1.2 或更早版本升级时，先在 [GitHub Releases](https://github.com/Mortal-Coder/TongPin-Duo/releases/latest) 下载客户端，按下方步骤手动安装一次。1.3.0 起，在「设置 → 版本更新」查看当前版本，随时点击「检查更新」。发现新版本后点击「更新并重启」。
+仓库已更名为 [Mortal-Coder/AstraVox](https://github.com/Mortal-Coder/AstraVox)。v1.4.1 及更早版本请从 [最新正式版](https://github.com/Mortal-Coder/AstraVox/releases/latest) 手动下载并完整解压客户端一次。旧版可能提示“无法连接 GitHub”，因为旧更新程序拒绝仓库改名后的跳转。
+
+从 v1.4.2 起，在「设置 → 版本更新」可查看当前版本，点击「检查更新」。发现新版本后点击「更新并重启」。
 
 - 默认启动时检查一次，有新版会在主窗口显示「有更新」。选择「不检查，仅手动」可关闭启动检查。
 - 选择「空闲时自动升级」后，下次启动时若有新版且未在使用语音，会自动下载并重启。自动入房倒计时、连接、通话、重连及麦克风测试期间仅提醒。下载中使用语音会暂停本次安装，空闲后可点击更新。
