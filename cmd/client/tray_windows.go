@@ -89,7 +89,7 @@ var lastTip string
 
 func notify(op uintptr) bool {
 	text, _ := trayText.Load().(string)
-	text = "星语  ·  " + text
+	text = "星语 AstraVox  ·  " + text
 	if op == 1 && text == lastTip {
 		return true
 	}

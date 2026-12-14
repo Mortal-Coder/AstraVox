@@ -19,7 +19,7 @@ var user32 = windows.NewLazySystemDLL("user32.dll")
 
 func alert(message string) {
 	s, _ := windows.UTF16PtrFromString(message)
-	title, _ := windows.UTF16PtrFromString("星语")
+	title, _ := windows.UTF16PtrFromString("星语 AstraVox")
 	user32.NewProc("MessageBoxW").Call(0, uintptr(unsafe.Pointer(s)), uintptr(unsafe.Pointer(title)), 0x10)
 }
 func appDir() string { return filepath.Join(os.Getenv("LOCALAPPDATA"), "TongPinDuo") }

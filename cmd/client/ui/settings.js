@@ -20,7 +20,7 @@ function tab(id){
 for(const b of document.querySelectorAll('nav button'))b.onclick=()=>tab(b.dataset.pane);
 tab('sound');
 $('current').textContent='v'+clientVersion;
-$('version').textContent='星语 '+clientVersion;
+$('version').textContent='AstraVox '+clientVersion;
 function updateInfo(){
  $('modeInfo').textContent={
   check:'发现新版本时，主窗口的「设置」会显示「有更新」。由你选择升级时间。',

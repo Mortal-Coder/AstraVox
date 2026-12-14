@@ -5,7 +5,7 @@ button,select,input[type=range],input[type=checkbox]{cursor:pointer}button{borde
 button:disabled,input:disabled,select:disabled{opacity:.55;cursor:default}button:enabled:hover{filter:brightness(1.14)}:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .app{max-width:1160px;padding:0 26px;margin:auto;min-height:100dvh;display:flex;flex-direction:column}
 header,footer,.top,.sectionTitle,.stats,.status,.brand,.slider,.fx label,.check,.source label{display:flex;align-items:center}
-header{height:82px;gap:20px}.brand{font-size:22px;font-weight:750;gap:9px}.brand img{width:36px}.brand span{font-size:13px;letter-spacing:2px;color:var(--mint);font-weight:800}
+header{height:82px;gap:20px}.brand{font-size:22px;font-weight:750;gap:9px}.brand img{width:36px}.brand span{font-size:14px;letter-spacing:1px;color:var(--mint);font-weight:800}
 .status,.stats,#shortcut{font-size:13px;color:var(--muted);gap:9px}
 .status{border-left:1px solid var(--border);padding-left:19px}
 #dot{width:7px;height:7px;background:#7c889f;border-radius:50%}.live #dot{background:var(--mint);box-shadow:0 0 10px #65ffc980}.pending #dot{background:#f8ba78}

@@ -185,7 +185,7 @@ function controls(){
     const m=JSON.parse(e.data);
     if(m.type==='ready'){
       ready=true;status('未连接');
-      document.title='星语 '+clientVersion;
+      document.title='星语 AstraVox '+clientVersion;
       trayAvailable=!!m.remember;
 
       if(!trayAvailable){$('minTray').checked=false;$('tray').title='系统托盘不可用'}
