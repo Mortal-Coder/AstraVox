@@ -1,20 +1,24 @@
 // One update state for both windows. Only the main window contacts the native
 // bridge. Keep the invitation and all device preferences out of HTTP requests.
-const update={phase:'idle',version:'',message:'点击检查，获取最新正式版。'};
+const update={phase:'idle',received:0,total:0,percent:0,version:'',message:'点击检查，获取最新正式版。'};
 let interrupted=false;
 const installing=()=>update.phase==='installing';
 const updateBusy=()=>!!(session||testing||acquiring||autoTimer||!ready);
-const pendingUpdate=()=>['checking','downloading','installing'].includes(update.phase);
+const pendingUpdate=()=>['checking','preparing','downloading','verifying','installing'].includes(update.phase);
 
 function publishUpdate(open=false){
   const busy=updateBusy();
   if(busy&&pendingUpdate())interrupted=true;
   $('gear').classList.toggle('hasUpdate',!!update.version);
-  $('gearText').textContent=update.version?'有更新':'设置';
+  const label={preparing:'准备中',downloading:'下载 '+update.percent+'%',verifying:'校验中',installing:'安装中'}[update.phase];
+  $('quickProgress').hidden=!label;
+  $('quickProgress').value=update.percent;
+  $('gearText').textContent=label||(update.version?'有更新':'设置');
   $('gear').title=update.version?'版本更新 · v'+update.version:'偏好设置';
   bus.postMessage({type:'update',...update,busy,open:open&&!!update.version});
 }
 function setUpdate(phase,message,version=update.version){
+  if(!['downloading','verifying','installing'].includes(phase))Object.assign(update,{received:0,total:0,percent:0});
   Object.assign(update,{phase,message,version});
   publishUpdate();
 }
@@ -24,9 +28,46 @@ async function requestUpdate(action){
     headers:{Authorization:'Bearer '+ticket,'X-Duo-Version':update.version}
   });
   if(!r.ok)throw new Error('更新服务暂不可用，请稍后重试。');
+  if(action==='download')return readProgress(r);
   const data=await r.json();
   if(data.error)throw new Error(data.error);
   return data;
+}
+// A network chunk can split a UTF-8 character or contain several events.
+// Only the final verified event permits the separate install request.
+async function readProgress(response){
+  const stream=response.body.pipeThrough(new TextDecoderStream());
+  const reader=stream.getReader();
+  const incomplete=new Error('更新数据不完整，请重新检查更新。');
+  let buffer='',verified=false;
+  try{
+    while(true){
+      const {done,value}=await reader.read();
+      if(done)break;
+      const lines=(buffer+value).split('\n');
+      buffer=lines.pop();
+      for(const line of lines){
+        if(verified)throw incomplete;
+        const m=JSON.parse(line);
+        if(m.error)throw new Error(m.error);
+        if(m.phase==='preparing')continue;
+        if(m.phase==='verified'){
+          if(update.phase!=='verifying'||m.version!==update.version)throw incomplete;
+          verified=true;
+          continue;
+        }
+        const {phase,total,received=0}=m;
+        if(!['downloading','verifying'].includes(phase)||!Number.isSafeInteger(total)||total<=0||
+           !Number.isSafeInteger(received)||received<update.received||received>total||
+           (update.total&&update.total!==total)||(phase==='verifying'&&received!==total))throw incomplete;
+        Object.assign(update,{received,total,percent:Math.floor(received*100/total)});
+        setUpdate(phase,phase==='verifying'?'下载完成，正在校验安装包…':'正在下载 v'+update.version);
+      }
+    }
+    if(!verified||buffer.trim())throw incomplete;
+  }finally{
+    reader.cancel().catch(()=>{});
+  }
 }
 function startUpdates(){
   if(nativeShell&&prefs.updateMode!=='manual'&&!sessionStorage.updateChecked){
@@ -48,7 +89,7 @@ async function checkUpdate(auto=false){
 async function installClient(auto=false){
   if(!update.version||pendingUpdate()||updateBusy()){publishUpdate();return}
   interrupted=false;
-  setUpdate('downloading','正在下载并校验 v'+update.version+'…');
+  setUpdate('preparing','正在准备下载 v'+update.version+'…');
   try{
     await requestUpdate('download');
     if(interrupted||updateBusy()||(auto&&prefs.updateMode!=='auto')){
@@ -56,7 +97,7 @@ async function installClient(auto=false){
       setUpdate('available','已暂停本次升级，空闲后可手动更新至 v'+update.version+'。');
       return;
     }
-    setUpdate('installing','校验通过，正在重启星语…');
+    setUpdate('installing','校验通过，正在启动安装程序…');
     render();
     await requestUpdate('install');
   }catch(e){

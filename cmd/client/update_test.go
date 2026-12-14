@@ -107,7 +107,7 @@ func TestUpdateBridge(t *testing.T) {
 			if req.Header.Get("Accept") != "application/octet-stream" {
 				t.Fatal("missing asset header")
 			}
-			b = data
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(io.MultiReader(bytes.NewReader(data[:100]), bytes.NewReader(data[100:])))}, nil
 		default:
 			t.Fatal(req.URL)
 		}
@@ -137,7 +137,7 @@ func TestUpdateBridge(t *testing.T) {
 	if !strings.Contains(w.Body.String(), next) {
 		t.Fatal(w.Body.String())
 	}
-	run := func(action string) error { return u.run(context.Background(), "/updates/"+action, next) }
+	run := func(action string) error { return u.run(context.Background(), "/updates/"+action, next, nil) }
 	if run("install") == nil || installed != 0 {
 		t.Fatal("premature install")
 	}
@@ -149,7 +149,28 @@ func TestUpdateBridge(t *testing.T) {
 	if run("download") != nil || run("discard") != nil || run("install") == nil {
 		t.Fatal("discard failed")
 	}
-	if run("download") != nil || run("install") != nil || run("install") == nil || installed != 1 {
+	req.URL.Path = "/updates/download"
+	req.Header.Set("X-Duo-Version", next)
+	stream := httptest.NewRecorder()
+	u.ServeHTTP(stream, req)
+	if !stream.Flushed || stream.Header().Get("Content-Type") != "application/x-ndjson" {
+		t.Fatal("no progress stream")
+	}
+	dec := json.NewDecoder(stream.Body)
+	for _, want := range []updateResult{
+		{Phase: "preparing", Total: a.Size},
+		{Phase: "downloading", Total: a.Size},
+		{Phase: "downloading", Received: 100, Total: a.Size},
+		{Phase: "downloading", Received: a.Size, Total: a.Size},
+		{Phase: "verifying", Received: a.Size, Total: a.Size},
+		{Phase: "verified", Version: next},
+	} {
+		var got updateResult
+		if err := dec.Decode(&got); err != nil || got != want {
+			t.Fatalf("got %+v, want %+v, err %v", got, want, err)
+		}
+	}
+	if run("install") != nil || run("install") == nil || installed != 1 {
 		t.Fatal("expected exactly one install")
 	}
 	r.Assets[0].ID++
@@ -185,12 +206,21 @@ func TestReplaceRollback(t *testing.T) {
 				os.WriteFile(filepath.Join(dir, f), []byte("old"), 0600)
 			}
 			os.WriteFile(filepath.Join(dir, "custom.txt"), []byte("keep"), 0600)
+			steps := 0
 			err := replaceClient(stage, files, func() error {
 				if failure == "launch" {
 					return errors.New("could not restart")
 				}
 				return nil
+			}, func(_ string, n int) {
+				if n < steps || n > steps+1 {
+					t.Fatal("invalid progress", n)
+				}
+				steps = n
 			})
+			if (steps == 2*len(clientFiles)+1) != (failure == "none") {
+				t.Fatal("false completion", steps)
+			}
 			if (err == nil) != (failure == "none") {
 				t.Fatal(err)
 			}

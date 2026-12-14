@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+	"unsafe"
 )
 
 // Run the test binary in the three process roles, without needing WebView2,
@@ -78,5 +79,29 @@ func TestWindowsSelfUpdate(t *testing.T) {
 	}
 	if stages, _ := filepath.Glob(filepath.Join(dir, ".duo-update-*")); len(stages) != 0 {
 		t.Fatal(fmt.Sprint(stages))
+	}
+}
+
+// Probe the actual helper window on Windows without starting another install.
+func TestInstallProgressControl(t *testing.T) {
+	err := withInstallProgress(func(report installProgress) error {
+		report("正在替换客户端文件", len(clientFiles))
+		class := wide("AstraVox.Install")
+		barClass := wide("msctls_progress32")
+		until := time.Now().Add(3 * time.Second)
+		for time.Now().Before(until) {
+			h := win("FindWindowW", uintptr(unsafe.Pointer(class)), 0)
+			if h != 0 {
+				bar := win("FindWindowExW", h, 0, uintptr(unsafe.Pointer(barClass)), 0)
+				if bar != 0 && win("SendMessageW", bar, 0x408, 0, 0) == uintptr(len(clientFiles)*100/(2*len(clientFiles)+1)) {
+					return nil
+				}
+			}
+			time.Sleep(40 * time.Millisecond)
+		}
+		return fmt.Errorf("installation progress bar did not advance")
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

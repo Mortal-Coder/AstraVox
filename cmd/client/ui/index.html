@@ -1,10 +1,12 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星语 AstraVox · 小队语音</title><link rel="stylesheet" href="style.css"><link rel="icon" href="logo.svg"></head>
+<title>星语 AstraVox · 小队语音</title><script src="theme.js"></script><link rel="stylesheet" href="style.css"><link rel="icon" href="logo.svg"></head>
 <body>
 <div class="app">
 <header><div class="brand"><img src="logo.svg" alt="">星语 <span>AstraVox</span></div>
-<div class="status"><b id="dot"></b><span id="status">启动中</span></div><div class="stats"><i data-i="signal"></i><span id="rtt">-- ms</span><span id="loss">丢包 --</span></div><button id="gear" title="偏好设置"><i data-i="gear"></i><span id="gearText">设置</span></button><button id="tray" disabled title="收起到系统托盘，保持通话" aria-label="收起到托盘"><i data-i="tray"></i><span>收起到托盘</span></button><button id="quit" title="退出星语"><i data-i="quit"></i></button></header>
+<div class="status"><b id="dot"></b><span id="status">启动中</span></div><div class="stats"><i data-i="signal"></i><span id="rtt">-- ms</span><span id="loss">丢包 --</span></div><button id="themeToggle" aria-label="切换主题">
+<svg viewBox="0 0 24 24" aria-hidden="true"><g class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></g><path class="moon" d="M21 13a9 9 0 0 1-10-10 9 9 0 1 0 10 10Z"/></svg></button>
+<button id="gear" title="偏好设置"><i data-i="gear"></i><span id="gearText">设置</span><progress id="quickProgress" aria-label="下载进度" max="100" hidden></progress></button><button id="tray" disabled title="收起到系统托盘，保持通话" aria-label="收起到托盘"><i data-i="tray"></i><span>收起到托盘</span></button><button id="quit" title="退出星语"><i data-i="quit"></i></button></header>
 <main>
 <section class="room">
 <div class="sky">

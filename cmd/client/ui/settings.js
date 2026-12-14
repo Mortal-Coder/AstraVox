@@ -31,15 +31,28 @@ function updateInfo(){
 $('check').onclick=()=>bus.postMessage({type:'checkUpdate'});
 $('upgrade').onclick=()=>bus.postMessage({type:'installUpdate'});
 function paintUpdate(m){
- const pending=['checking','downloading','installing'].includes(m.phase);
+ const label={checking:'检查中',preparing:'准备中',downloading:'正在下载',verifying:'校验中',installing:'正在安装'}[m.phase];
+ const pending=!!label;
+ $('transfer').hidden=!pending||m.phase==='checking';
+ if(m.total){
+   $('downloadBar').value=m.percent;
+   const mb=bytes=>(bytes/1048576).toFixed(2);
+   $('downloadSize').textContent=mb(m.received)+' / '+mb(m.total)+' MiB';
+   $('downloadPercent').textContent=m.percent+'%';
+ }else{
+   $('downloadBar').removeAttribute('value');
+   $('downloadSize').textContent='';
+   $('downloadPercent').textContent='';
+ }
  const blocked=m.busy&&m.version&&!pending;
  $('updateTab').classList.toggle('hasUpdate',!!m.version);
  $('upgrade').hidden=!m.version;
  $('upgrade').disabled=pending||m.busy;
- $('upgrade').textContent=m.phase==='downloading'?'正在下载…':m.phase==='installing'?'正在重启…':'更新并重启';
+ $('upgrade').textContent=label?label+'…':'更新并重启';
  $('check').disabled=pending;
  $('check').textContent=m.phase==='checking'?'检查中…':'检查更新';
- $('updateStatus').textContent=blocked?'发现 v'+m.version+'。请先离开语音、结束测试或取消自动入房。':m.message;
+ const text=blocked?'发现 v'+m.version+'。请先离开语音、结束测试或取消自动入房。':m.message;
+ if($('updateStatus').textContent!==text)$('updateStatus').textContent=text;
  $('updateStatus').classList.toggle('bad',m.phase==='error');
  $('updateStatus').classList.toggle('available',!!m.version&&!blocked&&m.phase==='available');
  if(m.open)tab('updates');

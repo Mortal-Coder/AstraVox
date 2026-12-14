@@ -102,7 +102,9 @@ func selectClient(r release) (candidate, error) {
 	return c, nil
 }
 
-func getReleaseData(ctx context.Context, client *http.Client, url string, limit int64) ([]byte, error) {
+type reportProgress func(phase string, received, total int64)
+
+func getReleaseData(ctx context.Context, client *http.Client, url string, limit int64, report reportProgress) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
 	if err != nil {
 		return nil, invalidRelease
@@ -124,17 +126,37 @@ func getReleaseData(ctx context.Context, client *http.Client, url string, limit 
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("GitHub 返回 %d，请稍后重试", resp.StatusCode)
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	var data bytes.Buffer
+	var dest io.Writer = &data
+	if report != nil {
+		// The expected size comes from the selected release, even for chunked HTTP.
+		var last time.Time
+		report("downloading", 0, limit)
+		dest = io.MultiWriter(&data, progressWriter(func() {
+			received := int64(data.Len())
+			if received <= limit && (received == limit || time.Since(last) >= 80*time.Millisecond) {
+				report("downloading", received, limit)
+				last = time.Now()
+			}
+		}))
+	}
+	_, err = io.Copy(dest, io.LimitReader(resp.Body, limit+1))
+	b := data.Bytes()
 	if err != nil || int64(len(b)) > limit {
 		return nil, errors.New("下载不完整或文件过大，请重试")
 	}
 	return b, nil
 }
 
+// io.MultiWriter calls this after appending the chunk to the archive buffer.
+type progressWriter func()
+
+func (tick progressWriter) Write(b []byte) (int, error) { tick(); return len(b), nil }
+
 func latestClient(ctx context.Context, client *http.Client) (candidate, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	data, err := getReleaseData(ctx, client, latestURL, 2<<20)
+	data, err := getReleaseData(ctx, client, latestURL, 2<<20, nil)
 	if err != nil {
 		return candidate{}, err
 	}
@@ -202,8 +224,11 @@ type updater struct {
 	install func([]byte, string) error
 }
 type updateResult struct {
-	Version string `json:"version,omitempty"`
-	Error   string `json:"error,omitempty"`
+	Phase    string `json:"phase,omitempty"`
+	Received int64  `json:"received,omitempty"`
+	Total    int64  `json:"total,omitempty"`
+	Version  string `json:"version,omitempty"`
+	Error    string `json:"error,omitempty"`
 }
 
 // Only the ticket-authenticated main WebView may initiate an update. No URLs,
@@ -220,15 +245,30 @@ func (u *updater) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer u.mu.Unlock()
 	result := updateResult{}
-	err := u.run(r.Context(), r.URL.Path, r.Header.Get("X-Duo-Version"))
+	enc := json.NewEncoder(w)
+	var report reportProgress
+	if r.URL.Path == "/updates/download" {
+		// Stream over the same authenticated POST. No polling or extra public endpoint.
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		report = func(phase string, received, total int64) {
+			enc.Encode(updateResult{Phase: phase, Received: received, Total: total})
+			if f, ok := w.(http.Flusher); ok {
+				f.Flush()
+			}
+		}
+	}
+	err := u.run(r.Context(), r.URL.Path, r.Header.Get("X-Duo-Version"), report)
+	if report != nil && err == nil {
+		result.Phase = "verified"
+	}
 	if err != nil {
 		result.Error = err.Error()
 	} else if newer(u.next.version, clientVersion) {
 		result.Version = u.next.version
 	}
-	json.NewEncoder(w).Encode(result)
+	enc.Encode(result)
 }
-func (u *updater) run(ctx context.Context, path, version string) error {
+func (u *updater) run(ctx context.Context, path, version string, report reportProgress) error {
 	switch path {
 	case "/updates/check":
 		u.archive = nil
@@ -245,6 +285,9 @@ func (u *updater) run(ctx context.Context, path, version string) error {
 	switch path {
 	case "/updates/download":
 		u.archive = nil
+		if report != nil {
+			report("preparing", 0, u.next.size)
+		}
 		c, err := latestClient(ctx, u.client)
 		if err != nil {
 			return err
@@ -254,12 +297,15 @@ func (u *updater) run(ctx context.Context, path, version string) error {
 		}
 		ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
 		defer cancel()
-		b, err := getReleaseData(ctx, u.client, c.url, c.size)
+		b, err := getReleaseData(ctx, u.client, c.url, c.size, report)
 		if err != nil {
 			return err
 		}
 		if int64(len(b)) != c.size {
 			return invalidRelease
+		}
+		if report != nil {
+			report("verifying", c.size, c.size)
 		}
 		if _, err = unpackClient(b, c.digest); err != nil {
 			return err

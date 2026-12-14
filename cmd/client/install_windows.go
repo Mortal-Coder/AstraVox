@@ -70,13 +70,15 @@ func updaterMode() bool {
 	if err != nil || pid == 0 {
 		return true
 	}
-	if err = applyUpdate(stage, uint32(pid), os.Args[3]); err != nil {
+	if err = withInstallProgress(func(report installProgress) error {
+		return applyUpdate(stage, uint32(pid), os.Args[3], report)
+	}); err != nil {
 		alert("更新未完成。请重新启动原目录的 Duo.exe。若启动失败，请从 GitHub Releases 完整解压客户端。备份位置为 " + filepath.Join(stage, "previous"))
 	}
 	return true
 }
 
-func applyUpdate(stage string, pid uint32, digest string) error {
+func applyUpdate(stage string, pid uint32, digest string, report installProgress) error {
 	handle, err := windows.OpenProcess(windows.SYNCHRONIZE, false, pid)
 	if err == nil {
 		defer windows.CloseHandle(handle)
@@ -86,6 +88,7 @@ func applyUpdate(stage string, pid uint32, digest string) error {
 	} else if !errors.Is(err, windows.ERROR_INVALID_PARAMETER) {
 		return err
 	}
+	report("正在校验安装包", 0)
 	dir := filepath.Dir(stage)
 	target := filepath.Join(dir, "Duo.exe")
 	helper := filepath.Join(stage, "Apply.exe")
@@ -113,7 +116,7 @@ func applyUpdate(stage string, pid uint32, digest string) error {
 		}
 		cmd.Process.Release()
 		return nil
-	})
+	}, report)
 	if err == nil {
 		os.RemoveAll(filepath.Join(stage, "previous"))
 		os.Remove(filepath.Join(stage, "client.zip"))
