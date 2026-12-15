@@ -38,9 +38,10 @@ type config struct {
 	Secret, Cert, Key string
 }
 
-func setup(interactive bool) (config, error) {
+func setup(dir string, interactive bool) (config, error) {
 	var c config
-	b, err := os.ReadFile("server.json")
+	file := filepath.Join(dir, "server.json")
+	b, err := os.ReadFile(file)
 	if err == nil {
 		err = json.Unmarshal(b, &c)
 		return c, err
@@ -75,7 +76,7 @@ func setup(interactive bool) (config, error) {
 	if err != nil {
 		return c, err
 	}
-	f, err := os.OpenFile("server.json", os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+	f, err := os.OpenFile(file, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
 	if err != nil {
 		return c, err
 	}
@@ -96,8 +97,8 @@ func credentials(c config) (tls.Certificate, string, error) {
 	return cert, invite.String(), nil
 }
 
-func run(ctx context.Context, ready chan<- struct{}, stats bool) error {
-	c, err := setup(ready == nil)
+func run(ctx context.Context, dir string, ready chan<- struct{}, stats bool) error {
+	c, err := setup(dir, ready == nil)
 	if err != nil {
 		return err
 	}
@@ -162,7 +163,7 @@ func run(ctx context.Context, ready chan<- struct{}, stats bool) error {
 		return err
 	}
 	defer tcp.Close()
-	if err = os.WriteFile("invite.txt", []byte(invite+"\r\n"), 0600); err != nil {
+	if err = os.WriteFile(filepath.Join(dir, "invite.txt"), []byte(invite+"\r\n"), 0600); err != nil {
 		return err
 	}
 	log.Printf("星语 %s | %s:%d | TCP + UDP | 邀请码已写入 invite.txt", duo.ServerVersion(), c.IP, c.Port)
@@ -182,15 +183,22 @@ func run(ctx context.Context, ready chan<- struct{}, stats bool) error {
 
 func main() {
 	path, err := os.Executable()
+	if err == nil && len(os.Args) > 1 && os.Args[1] == "service" {
+		err = manage(path, "service")
+		if err != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	if err == nil {
 		err = os.Chdir(filepath.Dir(path))
 	}
 	if err == nil {
 		switch {
 		case len(os.Args) == 1:
-			err = run(context.Background(), nil, false)
+			err = run(context.Background(), ".", nil, false)
 		case os.Args[1] == "-stats":
-			err = run(context.Background(), nil, true)
+			err = run(context.Background(), ".", nil, true)
 		case os.Args[1] == "version":
 			fmt.Println(duo.ServerVersion())
 		case os.Args[1] == "check":

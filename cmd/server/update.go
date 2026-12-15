@@ -190,7 +190,7 @@ func upgrade(s serviceControl, exe string) error {
 	if err != nil || strings.TrimSpace(string(v)) != c.version {
 		return errors.New("服务端版本与压缩包不匹配，取消升级")
 	}
-	config, err := setup(false)
+	config, err := setup(dir, false)
 	if err != nil {
 		return err
 	}

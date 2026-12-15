@@ -18,12 +18,12 @@ import (
 
 const serviceName = "AstraVoxServer"
 
-type voiceService struct{}
+type voiceService struct{ dir string }
 
-func (voiceService) Execute(_ []string, requests <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
+func (v voiceService) Execute(_ []string, requests <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
 	state := svc.Status{State: svc.StartPending, WaitHint: 15000}
 	status <- state
-	file, err := os.OpenFile("server.log", os.O_WRONLY, 0600)
+	file, err := os.OpenFile(filepath.Join(v.dir, "server.log"), os.O_WRONLY, 0600)
 	if err != nil {
 		return false, uint32(windows.ERROR_OPEN_FAILED)
 	}
@@ -39,7 +39,7 @@ func (voiceService) Execute(_ []string, requests <-chan svc.ChangeRequest, statu
 	defer cancel()
 	done := make(chan error, 1)
 	ready := make(chan struct{})
-	go func() { done <- run(ctx, ready, false) }()
+	go func() { done <- run(ctx, v.dir, ready, false) }()
 	for {
 		select {
 		case <-ready:
@@ -112,7 +112,8 @@ func (s controller) setRunning(want bool) error {
 			return err
 		}
 		if current != want {
-			return errors.New("服务未进入目标状态，请检查端口、配置和 server.log")
+			st, _ := s.Query()
+			return fmt.Errorf("服务未进入目标状态，请检查端口、配置和 server.log (Windows %d, service %d)", st.Win32ExitCode, st.ServiceSpecificExitCode)
 		}
 	}
 	if want {
@@ -162,7 +163,7 @@ func prepareFiles(exe string) error {
 
 func manage(path, action string) error {
 	if action == "service" {
-		return svc.Run(serviceName, voiceService{})
+		return svc.Run(serviceName, voiceService{filepath.Dir(path)})
 	}
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		return errors.New("请右键脚本，选择「以管理员身份运行」")
@@ -205,7 +206,7 @@ func manage(path, action string) error {
 		return nil
 	}
 	if missing && action == "install" {
-		c, e := setup(true)
+		c, e := setup(".", true)
 		if e != nil {
 			return e
 		}

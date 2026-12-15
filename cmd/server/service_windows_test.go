@@ -62,7 +62,8 @@ func TestWindowsServiceLifecycle(t *testing.T) {
 		t.Log(action, string(b))
 		if e != nil {
 			logs, _ := os.ReadFile("server.log")
-			t.Fatal(e, string(logs))
+			info, _ := exec.Command("sc.exe", "queryex", serviceName).CombinedOutput()
+			t.Fatal(e, string(logs), string(info))
 		}
 	}
 	read := func(name string) []byte {
