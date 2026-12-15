@@ -73,4 +73,24 @@ func TestWindowsOverlayDrag(t *testing.T) {
 	if !paintOverlay() || win("GetWindowLongW", h, ^uintptr(19))&0x20 == 0 {
 		t.Fatal("click-through not restored")
 	}
+
+	// "Only speakers" can hide the last portrait before button release.
+	frame.preview = true
+	if !paintOverlay() {
+		t.Fatal("resume preview")
+	}
+	beginDrag(rect())
+	latestFrame.Store(nil)
+	if !paintOverlay() || overlayHWND != h {
+		t.Fatal("window vanished before release")
+	}
+	updateDrag(center, true)
+	select {
+	case dest := <-movedOverlay:
+		if dest != b.relative(center) || !paintOverlay() || overlayHWND != 0 {
+			t.Fatal("lost destination or stale window", dest)
+		}
+	default:
+		t.Fatal("missing move after silence")
+	}
 }

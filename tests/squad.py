@@ -113,9 +113,18 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
     config.fill('#opacity','75')
     config.check('#horizontal')
     a.evaluate("""()=>{
+        window.rings=new Set();
+        window.faces=new Map();
         const original=HTMLCanvasElement.prototype.toBlob;
         HTMLCanvasElement.prototype.toBlob=function(...args){
             window.lastPreview=this.toDataURL();
+            if(previewTimer && this.width===72 && currentSpeaker){
+                // Compare face pixels independently of the pulsing outer ring.
+                const id=currentSpeaker[0];
+                const pixels=this.getContext('2d').getImageData(24,24,24,24).data;
+                faces.set(id,pixels.join(','));
+                if(id===1)rings.add(lastPreview);
+            }
             return original.apply(this,args);
         };
     }""")
@@ -134,11 +143,10 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
     config.click('[data-style="compact"]')
     wait(a,"prefs.overlayMode==='compact'&&currentSpeaker?.[0]===0")
     assert config.is_hidden('#layoutChoice')
-    wait(a,"currentSpeaker?.[0]===1")
-    png1=base64.b64decode(a.evaluate("lastPreview.split(',')[1]"))
+    wait(a,"faces.size===2&&rings.size>=3")
+    assert a.evaluate("faces.get(0)!==faces.get(1)")
+    png1,png2=[base64.b64decode(s.split(',')[1]) for s in a.evaluate("[[...rings][0],[...rings][2]]")]
     assert struct.unpack('>II',png1[16:24])==(72,72)
-    a.wait_for_timeout(300)
-    png2=base64.b64decode(a.evaluate("lastPreview.split(',')[1]"))
     assert png1!=png2
     if os.getenv('PREVIEW'):
         config.screenshot(path='/tmp/game152.png',full_page=True)
