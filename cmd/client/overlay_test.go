@@ -37,3 +37,30 @@ func TestOverlayFrame(t *testing.T) {
 		t.Fatal("missing auth")
 	}
 }
+
+func TestOverlayPosition(t *testing.T) {
+	for _, invalid := range []string{"", "custom", "-1,5", "5,10001", "5", "1,2,3", "5,", "0.5,0", "1234,x"} {
+		if _, ok := overlayPosition(invalid); ok {
+			t.Fatal("invalid coordinate", invalid)
+		}
+	}
+	b := travel{min: point{-1920, -50}, span: point{1800, 1000}}
+	if b.origin("tl") != (point{-1904, -34}) || b.origin("br") != (point{-136, 934}) {
+		t.Fatal("corner fallback")
+	}
+	if b.relative(point{-3000, 1200}) != "0,10000" {
+		t.Fatal("offscreen drag")
+	}
+	if b.origin("5000,5000") != (point{-1020, 450}) {
+		t.Fatal("center")
+	}
+	for _, size := range []point{{0, 0}, {1, 1}, {1920, 1080}, {7680, 4320}} {
+		b.span = size
+		for x := int32(0); x <= size[0]; x++ {
+			p := point{b.min[0] + x, b.min[1] + size[1]/3}
+			if b.origin(b.relative(p)) != p {
+				t.Fatal(size, p)
+			}
+		}
+	}
+}

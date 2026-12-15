@@ -12,6 +12,7 @@ for(const id of chords){
  }
 }
 function tab(id){
+ if(id!=='game')bus.postMessage({type:'endPreview'});
  for(const b of document.querySelectorAll('nav button')){
   const active=id===b.dataset.pane;b.classList.toggle('active',active);
   $(b.dataset.pane).hidden=!active;
@@ -62,6 +63,11 @@ function pct(v){return Math.max(0,Math.min(100,(v+70)/70*100))+'%'}
 function paint(id){
  const el=$(id);
  if(id==='updateMode')updateInfo();
+ if(id==='overlayMode'){
+   for(const b of document.querySelectorAll('[data-style]'))b.setAttribute('aria-pressed',b.dataset.style===p.overlayMode);
+   $('layoutChoice').hidden=p.overlayMode==='compact';
+ }
+ if(id==='corner')$('customPosition').disabled=!localStorage.overlayPosition;
  if(el.type==='checkbox')el.checked=p[id];else el.value=p[id];
  if(el.type==='range'){
   document.querySelector('output[for="'+id+'"]').textContent=el.value+el.dataset.unit;
@@ -82,7 +88,8 @@ for(const id in p){
  };
 }
 bus.onmessage=({data:m})=>{
- if(m.type==='update')paintUpdate(m);
+ if(m.type==='previewStatus')$('previewOverlay').textContent=m.active?'结束预览':'预览并拖动';
+ else if(m.type==='update')paintUpdate(m);
  else if(m.type==='showUpdates')tab('updates');
  else if(m.type==='sync'){
   pttKey=m.ptt;
@@ -100,4 +107,8 @@ $('play').onclick=()=>bus.postMessage({type:'preview'});
 $('done').onclick=()=>{bus.postMessage({type:'close'});if(!window.chrome?.webview)window.close()};
 document.onkeydown=e=>{if(e.key==='Escape')$('done').click()};
 
+for(const b of document.querySelectorAll('[data-style]'))b.onclick=()=>{
+ $('overlayMode').value=b.dataset.style;
+ $('overlayMode').oninput();
+};
 $('previewOverlay').onclick=()=>bus.postMessage({type:'previewOverlay'});

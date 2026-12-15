@@ -197,6 +197,7 @@ function controls(){
       if(m.invite){$('invite').value=m.invite;$('remember').checked=true}
       readyFeatures(m);render();startUpdates();
     }else if(m.type==='keys'){missingKeys=m.code||'';keyStatus();sharePrefs()}
+    else if(m.type==='overlayMoved')saveOverlayPosition(m.code);
     else if(m.type==='overlayError')hint('无法显示悬浮窗，请检查显示器设置后重试',true);
     else if(m.type==='overlay'){
       stopPreview();prefs.overlay=!prefs.overlay;localStorage.prefs12=JSON.stringify(prefs);
@@ -414,7 +415,7 @@ function clearCall(){
     old.pc.close();old.ws.close();old.tracks.forEach(t=>t.src.disconnect());
   }
   for(const el of outputs)el.srcObject=null;
-  peers=[];syncMic();
+  resetSpeaker();peers=[];syncMic();
   $('rtt').textContent='-- ms';$('loss').textContent='丢包 --';
 }
 function leave(reason=''){

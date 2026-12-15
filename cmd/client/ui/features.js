@@ -101,7 +101,10 @@ function featureControls(){
     if(m.type==='installUpdate')installClient();
     if(m.type==='previewOverlay')previewOverlay();
     if(m.type==='preview')cue('',true);
-    if(m.type==='close')send(ctrl,{type:'settings',code:'close'});
+    if(m.type==='close'||m.type==='endPreview'){
+      if(previewTimer){stopPreview();drawOverlay()}
+      if(m.type==='close')send(ctrl,{type:'settings',code:'close'});
+    }
     if(m.type==='prefs'){
       const old=prefs;prefs=readPrefs();
       if(!prefs.automatic&&autoTimer)cancelAuto();

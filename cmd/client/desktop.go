@@ -10,6 +10,7 @@ import (
 
 // Only the local control socket handles these events. No desktop preferences
 // or key identifiers are sent to the voice server.
+var movedOverlay = make(chan string, 1)
 var actions = make(chan string, 16)
 var captionTag = "[Duo-" + shared.Token()[:8] + "]"
 var trayOK atomic.Bool
@@ -110,6 +111,9 @@ func desktopEvents(ws *websocket.Conn, done <-chan struct{}, config <-chan share
 				}
 			}
 			continue
+		case position := <-movedOverlay:
+			event.Type = "overlayMoved"
+			event.Code = position
 		case cmd := <-actions:
 			event.Type = cmd
 		}

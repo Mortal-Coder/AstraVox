@@ -61,3 +61,22 @@ footer{position:static;margin-top:auto;justify-content:space-between;font-size:1
 .accents [value=blue]{background:#66b8fc}.accents [value=iris]{background:#b398fa}.accents [value=rose]{background:#f591b9}.accents [value=amber]{background:#ffba52}
 #general .fx{margin-top:8px;padding-top:10px}
 #general h2{margin:18px 0 0}
+
+.gameTitle,.styleChoices,.gameSliders,.dragTip{display:flex;align-items:center;gap:12px}
+.gameTitle{justify-content:space-between;margin-bottom:16px}
+#game .gameTitle label,.gameTitle h1{margin:0}
+.styleChoices button,.gameSliders>div{flex:1;min-width:0}
+.styleChoices button{background:var(--control);border:1px solid var(--edge);border-radius:12px;text-align:left;padding:12px 8px;gap:14px;font-weight:600}
+.styleChoices button[aria-pressed=true]{background:var(--active);border-color:var(--mint);color:var(--mint)}
+.styleChoices small{display:block;margin:3px 0 0;padding:0;color:var(--soft);letter-spacing:0;font-size:12px;font-weight:400}
+.styleIcon{width:28px;height:28px;border-radius:50%;border:2px solid currentColor;position:relative;color:inherit}
+.styleIcon:before{content:'';width:16px;height:16px;background:currentColor;border-radius:50%;opacity:.7}
+[data-style=compact] .styleIcon{box-shadow:0 0 0 4px color-mix(in srgb,currentColor 13%,transparent)}
+[data-style=full] .styleIcon{width:45px;border-radius:8px;justify-content:flex-start;padding:4px}
+[data-style=full] .styleIcon:after{content:'';position:absolute;right:4px;top:8px;width:12px;height:2px;background:currentColor;box-shadow:0 6px currentColor;border-radius:2px}
+.gameSliders{gap:30px}
+.dragTip{margin-top:20px;padding-top:15px;border-top:1px solid var(--border);gap:16px}
+#previewOverlay{margin:0;flex:none}
+.dragTip p{margin:0;font-size:12px;line-height:1.8}
+.dragTip b{color:var(--ink)}
+@media(max-width:630px){.styleIcon{display:none}.dragTip{flex-wrap:wrap}}

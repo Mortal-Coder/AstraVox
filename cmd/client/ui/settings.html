@@ -30,17 +30,21 @@
 <input id="duckLevel" type="range" min="0" max="80" step="5" data-unit="%">
 <p>只调整队友音量，不影响你的麦克风。松开按键恢复，设为 0% 可临时静音。</p><p id="conflict"></p></div>
 <div id="game" hidden>
-<h1>游戏悬浮窗</h1>
-<p>在星语所在屏幕置顶显示队友和发言状态。鼠标可穿透，建议游戏使用无边框窗口模式。</p>
-<label>通话时显示<input type="checkbox" id="overlay"></label>
+<div class="gameTitle"><h1>游戏悬浮窗</h1><label>通话时显示<input type="checkbox" id="overlay"></label></div>
+<div class="styleChoices" role="group" aria-label="悬浮窗样式">
+<input type="hidden" id="overlayMode">
+<button data-style="full"><i class="styleIcon"></i><span>完整模式<small>头像、昵称与状态</small></span></button>
+<button data-style="compact"><i class="styleIcon"></i><span>简洁模式<small>单头像随发言切换</small></span></button>
+</div>
 <label>快速开关<select id="overlayKey"></select></label>
-<label>显示位置<select id="corner"><option value="tl">左上角</option><option value="tr">右上角</option><option value="bl">左下角</option><option value="br">右下角</option></select></label>
-<div class="gameChoices"><label>仅显示发言者<input type="checkbox" id="onlySpeaking"></label><label>横向排列<input type="checkbox" id="horizontal"></label></div>
-<label>显示大小<output for="scale"></output></label>
-<input id="scale" type="range" min="75" max="150" step="5" data-unit="%">
-<label>不透明度<output for="opacity"></output></label>
-<input id="opacity" type="range" min="30" max="100" step="5" data-unit="%">
-<button id="previewOverlay">预览 5 秒</button></div>
+<label>显示位置<select id="corner"><option value="tl">左上角</option><option value="tr">右上角</option><option value="bl">左下角</option><option value="br">右下角</option><option id="customPosition" disabled value="custom">自定义位置</option></select></label>
+<div class="gameChoices"><label>仅显示发言者<input type="checkbox" id="onlySpeaking"></label><label id="layoutChoice">横向排列<input type="checkbox" id="horizontal"></label></div>
+<div class="gameSliders"><div><label>显示大小<output for="scale"></output></label>
+<input id="scale" type="range" min="75" max="150" step="5" data-unit="%"></div>
+<div><label>不透明度<output for="opacity"></output></label>
+<input id="opacity" type="range" min="30" max="100" step="5" data-unit="%"></div></div>
+<div class="dragTip"><button id="previewOverlay">预览并拖动</button><p>预览时可直接拖动，松手自动保存。<br>通话时按住 <b>Ctrl + Alt</b> 拖动，其余时间鼠标穿透。</p></div>
+</div>
 <div id="alerts" hidden><h1>提示音</h1><p>提示音在本机播放，不会混入语音发送轨道。</p>
 <div class="fx"><label>手动开麦 / 静音<input type="checkbox" id="notifyMute"></label>
 <label>队友加入 / 离开<input type="checkbox" id="notifyPeer"></label>

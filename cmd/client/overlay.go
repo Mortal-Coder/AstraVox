@@ -7,6 +7,8 @@ import (
 	"image/png"
 	"io"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync/atomic"
 )
 
@@ -14,6 +16,7 @@ type overlayFrame struct {
 	width, height int
 	pixels        []byte
 	corner        string
+	preview       bool
 }
 
 var latestFrame atomic.Pointer[overlayFrame]
@@ -35,6 +38,7 @@ func overlayRequest(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid overlay", 400)
 			return
 		}
+		f.preview = r.Header.Get("X-Preview") == "1"
 	}
 	latestFrame.Store(f)
 	if !refreshOverlay() {
@@ -45,9 +49,7 @@ func overlayRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func decodeFrame(data []byte, corner string) *overlayFrame {
-	switch corner {
-	case "tl", "tr", "bl", "br":
-	default:
+	if _, ok := overlayPosition(corner); !ok {
 		return nil
 	}
 	cfg, err := png.DecodeConfig(bytes.NewReader(data))
@@ -65,5 +67,65 @@ func decodeFrame(data []byte, corner string) *overlayFrame {
 	for i := 0; i < len(b); i += 4 {
 		b[i], b[i+2] = b[i+2], b[i]
 	}
-	return &overlayFrame{cfg.Width, cfg.Height, b, corner}
+	return &overlayFrame{width: cfg.Width, height: cfg.Height, pixels: b, corner: corner}
+}
+
+// Coordinates are basis points of the available travel, not absolute pixels.
+// A window at the right/bottom edge stays visible as its contents resize.
+type point = [2]int32
+type travel struct{ min, span point }
+
+func overlayPosition(value string) (point, bool) {
+	switch value {
+	case "tl":
+		return point{}, true
+	case "tr":
+		return point{10000, 0}, true
+	case "bl":
+		return point{0, 10000}, true
+	case "br":
+		return point{10000, 10000}, true
+	}
+	x, y, ok := strings.Cut(value, ",")
+	if !ok {
+		return point{}, false
+	}
+	var pos point
+	for i, s := range []string{x, y} {
+		n, e := strconv.ParseUint(s, 10, 16)
+		if e != nil || n > 10000 {
+			return point{}, false
+		}
+		pos[i] = int32(n)
+	}
+	return pos, true
+}
+func (b travel) origin(value string) point {
+	pos, _ := overlayPosition(value)
+	for i, n := range pos {
+		offset := (b.span[i]*n + 5000) / 10000
+		if !strings.Contains(value, ",") {
+			margin := min(int32(16), b.span[i]/2)
+			if n == 0 {
+				offset = margin
+			} else {
+				offset -= margin
+			}
+		}
+		pos[i] = b.min[i] + offset
+	}
+	return pos
+}
+func (b travel) clamp(pt point) point {
+	for i := range pt {
+		pt[i] = b.min[i] + min(b.span[i], max(0, pt[i]-b.min[i]))
+	}
+	return pt
+}
+func (b travel) relative(pt point) string {
+	pt = b.clamp(pt)
+	for i := range pt {
+		pt[i] = ((pt[i]-b.min[i])*10000 + b.span[i]/2) / max(1, b.span[i])
+	}
+	return strconv.Itoa(int(pt[0])) + "," + strconv.Itoa(int(pt[1]))
 }
