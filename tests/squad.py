@@ -138,7 +138,8 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
     if os.getenv('PREVIEW'):
         config.screenshot(path='/tmp/game150.png',full_page=True)
         Path('/tmp/overlay150.png').write_bytes(png)
-    assert frame.headers['x-preview']=='1'
+    assert 'x-preview' not in frame.headers
+    assert '移入自动解锁' in config.inner_text('.dragTip')
     assert config.evaluate("$('customPosition').disabled")
     config.click('[data-style="compact"]')
     wait(a,"prefs.overlayMode==='compact'&&currentSpeaker?.[0]===0")

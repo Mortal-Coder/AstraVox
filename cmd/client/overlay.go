@@ -16,10 +16,18 @@ type overlayFrame struct {
 	width, height int
 	pixels        []byte
 	corner        string
-	preview       bool
 }
 
 var latestFrame atomic.Pointer[overlayFrame]
+
+// Mirror layered-window hit testing when checking a queued mouse-down.
+func (f *overlayFrame) hit(offset point) bool {
+	if f == nil {
+		return false
+	}
+	x, y := int(offset[0]), int(offset[1])
+	return x >= 0 && x < f.width && y >= 0 && y < f.height && f.pixels[4*(y*f.width+x)+3] != 0
+}
 
 func overlayRequest(w http.ResponseWriter, r *http.Request) {
 	if r.Method != "POST" || r.Header.Get("Origin") != "http://"+r.Host || r.Header.Get("Authorization") != "Bearer "+ticket {
@@ -38,7 +46,6 @@ func overlayRequest(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid overlay", 400)
 			return
 		}
-		f.preview = r.Header.Get("X-Preview") == "1"
 	}
 	latestFrame.Store(f)
 	if !refreshOverlay() {

@@ -8,10 +8,13 @@ import (
 
 const overlayMsg = 0x8007
 
-// WS_EX_LAYERED | TRANSPARENT | TOPMOST | TOOLWINDOW | NOACTIVATE
-const overlayStyle = 0x80000 | 0x20 | 8 | 0x80 | 0x8000000
+// WS_EX_LAYERED | TOPMOST | TOOLWINDOW | NOACTIVATE. Let Windows hit-test
+// the painted alpha mask on every pointer event. Transparent gaps and the
+// area outside the overlay never intercept clicks, with no idle polling.
+const overlayStyle = 0x80000 | 8 | 0x80 | 0x8000000
 
 var (
+	paintedFrame *overlayFrame
 	overlayHWND  uintptr // owned by the WebView UI thread
 	gdiOverlay   = windows.NewLazySystemDLL("gdi32.dll")
 	createDC     = gdiOverlay.NewProc("CreateCompatibleDC")
@@ -24,6 +27,7 @@ var (
 func refreshOverlay() bool { return post(overlayMsg, 0) }
 func closeOverlay() {
 	overlayDrag = nil
+	paintedFrame = nil
 	if overlayHWND != 0 {
 		win("DestroyWindow", overlayHWND)
 		overlayHWND = 0
@@ -43,7 +47,6 @@ func paintOverlay() bool {
 	if overlayHWND == 0 && !createOverlay() {
 		return false
 	}
-	setDraggable(f.preview || dragKeys())
 
 	dc, _, _ := createDC.Call(0)
 	if dc == 0 {
@@ -75,5 +78,6 @@ func paintOverlay() bool {
 	if win("UpdateLayeredWindow", overlayHWND, 0, uintptr(unsafe.Pointer(&dest)), uintptr(unsafe.Pointer(&size)), dc, uintptr(unsafe.Pointer(&src)), 0, uintptr(unsafe.Pointer(&blend)), 2) == 0 {
 		return false
 	}
+	paintedFrame = f
 	return win("SetWindowPos", overlayHWND, ^uintptr(0), 0, 0, 0, 0, 0x53) != 0
 }

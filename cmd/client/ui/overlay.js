@@ -27,7 +27,7 @@ function saveOverlayPosition(value){
   sharePrefs();drawOverlay(true);
 }
 async function queueFrame(canvas,corner){
-  pendingFrame={canvas,corner,preview:!!previewTimer};
+  pendingFrame={canvas,corner};
   if(painting)return;
   painting=true;
   try{
@@ -36,7 +36,7 @@ async function queueFrame(canvas,corner){
       const body=job.canvas?await new Promise(resolve=>job.canvas.toBlob(resolve)):null;
       if(pendingFrame)continue;
       const res=await fetch('/overlay',{method:'POST',body,headers:{
-        Authorization:'Bearer '+ticket,'X-Corner':job.corner,'X-Preview':job.preview?'1':'0'
+        Authorization:'Bearer '+ticket,'X-Corner':job.corner
       }});
       if(!res.ok)throw Error();
     }

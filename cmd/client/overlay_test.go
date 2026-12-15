@@ -64,3 +64,17 @@ func TestOverlayPosition(t *testing.T) {
 		}
 	}
 }
+
+func TestOverlayHit(t *testing.T) {
+	f := &overlayFrame{width: 3, height: 2, pixels: make([]byte, 24)}
+	f.pixels[3] = 1
+	f.pixels[23] = 255
+	for _, pt := range []point{{-1, 1}, {0, -1}, {3, 0}, {0, 2}, {1, 0}, {0, 1}, {1, 1}} {
+		if f.hit(pt) {
+			t.Fatal("outside or transparent", pt)
+		}
+	}
+	if !f.hit(point{0, 0}) || !f.hit(point{2, 1}) || (*overlayFrame)(nil).hit(point{}) {
+		t.Fatal("visible edges or missing frame")
+	}
+}

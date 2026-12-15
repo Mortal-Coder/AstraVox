@@ -39,26 +39,14 @@ func createOverlay() bool {
 		overlayClass = cls
 	}
 	overlayHWND = win("CreateWindowExW", overlayStyle, uintptr(unsafe.Pointer(overlayClass.Name)), 0, 0x80000000, 0, 0, 0, 0, 0, 0, overlayClass.Instance, 0)
-	if overlayHWND == 0 {
-		return false
-	}
-	win("SetTimer", overlayHWND, 1, 60, 0)
-	return true
+	return overlayHWND != 0
 }
 
-func dragKeys() bool { return pressed(0x11) && pressed(0x12) }
-func setDraggable(enabled bool) {
-	h := overlayHWND
-	style := win("GetWindowLongW", h, ^uintptr(19))
-	if (style&0x20 == 0) == enabled {
-		return
-	}
-	win("SetWindowLongW", h, ^uintptr(19), style^0x20)
-	win("SetWindowPos", h, 0, 0, 0, 0, 0, 0x37)
-}
-func beginDrag(mouse point) {
-	f := latestFrame.Load()
-	if f == nil || overlayDrag != nil || !(f.preview || dragKeys()) {
+// Only a new left-button press on visible content unlocks movement.
+// Use the original event offset even if the cursor has already moved.
+func beginDrag(offset point) {
+	f := paintedFrame
+	if overlayDrag != nil || !f.hit(offset) {
 		return
 	}
 	b, ok := overlayBounds(f)
@@ -66,10 +54,12 @@ func beginDrag(mouse point) {
 	if !ok || win("GetWindowRect", overlayHWND, uintptr(unsafe.Pointer(&rect))) == 0 {
 		return
 	}
-	overlayDrag = &dragGesture{bounds: b, offset: point{mouse[0] - rect[0], mouse[1] - rect[1]}, start: point{rect[0], rect[1]}}
+	overlayDrag = &dragGesture{bounds: b, offset: offset, start: point{rect[0], rect[1]}}
 	// A non-activating window cannot depend on getting mouse events outside
 	// its own bounds. Track the cursor on the UI thread until button release.
-	win("SetTimer", overlayHWND, 1, 16, 0)
+	if win("SetTimer", overlayHWND, 1, 16, 0) == 0 {
+		overlayDrag = nil
+	}
 }
 func updateDrag(mouse point, finish bool) {
 	d := overlayDrag
@@ -82,11 +72,8 @@ func updateDrag(mouse point, finish bool) {
 		return
 	}
 	overlayDrag = nil
-	win("SetTimer", overlayHWND, 1, 60, 0)
+	win("KillTimer", overlayHWND, 1)
 	f := latestFrame.Load()
-	if f != nil {
-		setDraggable(f.preview || dragKeys())
-	}
 	if dest == d.start {
 		refreshOverlay()
 		return
@@ -109,25 +96,25 @@ func overlayProc(h, msg, w, l uintptr) uintptr {
 	switch msg {
 	case 0x21: // WM_MOUSEACTIVATE
 		return 3 // MA_NOACTIVATE
-	case 0x201, 0x202, 0x113: // left down/up, WM_TIMER
-		if h != overlayHWND {
-			return 0
+	case 0x201: // WM_LBUTTONDOWN, signed client coordinates
+		if h == overlayHWND {
+			beginDrag(point{int32(int16(l)), int32(int16(l >> 16))})
 		}
-		if msg == 0x113 && overlayDrag == nil {
-			if f := latestFrame.Load(); f != nil {
-				setDraggable(f.preview || dragKeys())
-			}
+		return 0
+	case 0x202, 0x113: // WM_LBUTTONUP or drag timer
+		if h != overlayHWND || overlayDrag == nil {
 			return 0
 		}
 		var mouse point
 		if win("GetCursorPos", uintptr(unsafe.Pointer(&mouse))) == 0 {
+			// A desktop switch can revoke cursor access. End the gesture
+			// without leaving a frozen, permanently draggable window.
+			win("KillTimer", h, 1)
+			overlayDrag = nil
+			refreshOverlay()
 			return 0
 		}
-		if msg == 0x201 {
-			beginDrag(mouse)
-		} else {
-			updateDrag(mouse, msg == 0x202 || !pressed(1))
-		}
+		updateDrag(mouse, msg == 0x202 || !pressed(1))
 		return 0
 	}
 	return win("DefWindowProcW", h, msg, w, l)

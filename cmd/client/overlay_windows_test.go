@@ -32,14 +32,20 @@ func TestWindowsOverlayDrag(t *testing.T) {
 	defer runtime.UnlockOSThread()
 	defer closeOverlay()
 	defer latestFrame.Store(nil)
-	frame := &overlayFrame{width: 72, height: 72, pixels: make([]byte, 72*72*4), corner: "tr", preview: true}
+	frame := &overlayFrame{width: 72, height: 72, pixels: make([]byte, 72*72*4), corner: "tr"}
+	// A painted patch surrounded by transparent pixels, like an avatar.
+	for y := 14; y < 58; y++ {
+		for x := 14; x < 58; x++ {
+			frame.pixels[4*(y*72+x)+3] = 192
+		}
+	}
 	latestFrame.Store(frame)
 	if !paintOverlay() {
-		t.Fatal("preview")
+		t.Fatal("paint live frame")
 	}
 	h := overlayHWND
 	if win("GetWindowLongW", h, ^uintptr(19))&0x20 != 0 || win("SendMessageW", h, 0x21, 0, 0) != 3 {
-		t.Fatal("preview must be draggable and nonactivating")
+		t.Fatal("live overlay must be draggable and nonactivating")
 	}
 	rect := func() point {
 		var r [4]int32
@@ -49,13 +55,21 @@ func TestWindowsOverlayDrag(t *testing.T) {
 		return point{r[0], r[1]}
 	}
 	p := rect()
-	beginDrag(point{p[0] + 6, p[1] + 11})
+	// An outside press followed by a mouse move with MK_LBUTTON cannot
+	// start a drag. Neither can a press on a transparent corner.
+	down := uintptr(26 | 31<<16)
+	win("SendMessageW", h, 0x200, 1, down)
+	win("SendMessageW", h, 0x201, 1, 1|1<<16)
+	if overlayDrag != nil || rect() != p {
+		t.Fatal("unexpected drag")
+	}
+	win("SendMessageW", h, 0x201, 1, down)
 	if overlayDrag == nil {
 		t.Fatal("drag start")
 	}
 	b := overlayDrag.bounds
 	center := b.origin("5000,5000")
-	updateDrag(point{center[0] + 6, center[1] + 11}, false)
+	updateDrag(point{center[0] + 26, center[1] + 31}, false)
 	if !paintOverlay() || rect() != center {
 		t.Fatal("moving during repaint", rect(), center)
 	}
@@ -68,23 +82,20 @@ func TestWindowsOverlayDrag(t *testing.T) {
 	default:
 		t.Fatal("missing move notification")
 	}
-	frame.preview = false
-	latestFrame.Store(frame)
-	if !paintOverlay() || win("GetWindowLongW", h, ^uintptr(19))&0x20 == 0 {
-		t.Fatal("click-through not restored")
+	edge := rect()
+	win("SendMessageW", h, 0x200, 0, down)
+	updateDrag(center, false)
+	if overlayDrag != nil || rect() != edge {
+		t.Fatal("still moving after release")
 	}
 
 	// "Only speakers" can hide the last portrait before button release.
-	frame.preview = true
-	if !paintOverlay() {
-		t.Fatal("resume preview")
-	}
-	beginDrag(rect())
+	win("SendMessageW", h, 0x201, 1, down)
 	latestFrame.Store(nil)
 	if !paintOverlay() || overlayHWND != h {
 		t.Fatal("window vanished before release")
 	}
-	updateDrag(center, true)
+	updateDrag(point{center[0] + 26, center[1] + 31}, true)
 	select {
 	case dest := <-movedOverlay:
 		if dest != b.relative(center) || !paintOverlay() || overlayHWND != 0 {
