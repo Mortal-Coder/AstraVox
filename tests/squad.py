@@ -78,6 +78,10 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
     tmp=Path(folder)
     for exe in ('server','client'):
         sp.run(['go','build','-buildvcs=false','-trimpath','-o',tmp/exe,'./cmd/'+exe],cwd=root,check=True)
+    old=os.getenv('DUO_SERVER_110')
+    if old:
+        import shutil
+        shutil.copy(old,tmp/'server')
     server=start(tmp/'server')
     server.stdin.write('127.0.0.1\n');server.stdin.flush()
     for _ in range(150):
@@ -87,11 +91,79 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
     group={name:player(name,i) for i,name in enumerate(tones)}
     a,b,c,d,e=group.values()
     group.pop('新月')
+    b.click('#me .portrait')
+    assert not b.is_checked('#shareAvatar')
+    b.click('#cats button:nth-child(3)')
+    b.check('#shareAvatar');b.click('#saveProfile')
+    with a.context.expect_page() as opened:
+        a.click('#gear')
+    config=opened.value
+    config.set_viewport_size({'width':690,'height':575})
+    config.click('[data-pane="general"]')
+    for theme in ['dark','light']:
+        config.check('input[value="'+theme+'"]')
+        for accent in ['mint','amber','rose','blue','iris']:
+            config.check('input[value="'+accent+'"]')
+            wait(a,f"document.documentElement.dataset.accent==='{accent}' && document.documentElement.dataset.theme==='{theme}'")
+    if os.getenv('PREVIEW'):config.screenshot(path='/tmp/general150.png',full_page=True)
+    config.click('[data-pane="game"]')
+    config.select_option('#overlayKey','AM')
+    assert config.input_value('#overlayKey')=='AO'
+    config.select_option('#corner','bl')
+    config.fill('#opacity','75')
+    config.check('#horizontal')
+    a.evaluate("""()=>{
+        const original=HTMLCanvasElement.prototype.toBlob;
+        HTMLCanvasElement.prototype.toBlob=function(...args){
+            window.lastPreview=this.toDataURL();
+            return original.apply(this,args);
+        };
+    }""")
+    with a.expect_response(lambda r:r.url.endswith('/overlay')) as preview:
+        config.click('#previewOverlay')
+    assert preview.value.status==204
+    frame=preview.value.request
+    import base64
+    png=base64.b64decode(a.evaluate("lastPreview.split(',')[1]"))
+    assert frame.headers['x-corner']=='bl' and png.startswith(b'\x89PNG')
+    if os.getenv('PREVIEW'):
+        config.screenshot(path='/tmp/game150.png',full_page=True)
+        Path('/tmp/overlay150.png').write_bytes(png)
+    wait(a,"overlayKey===''&&!painting",8)
+    config.check('#overlay')
+    print('PASS 10 color combinations, overlay preview, position, conflict and timeout')
     for page in group.values():
         page.click('#squad')
         join(page)
     verify(group)
     print('PASS all twelve audio paths')
+    wait(a,"!!overlayKey&&!painting&&prefs.overlay")
+    assert a.evaluate("attempt.profiles") == (not old)
+    if not old:
+        for listener in (a,c,d):wait(listener,"peers.some(p=>p.name==='阿橘'&&p.avatar==='cat2')")
+    else:
+        assert a.evaluate("peers.every(p=>!p.avatar)")
+    b.click('#me .portrait')
+    b.set_input_files('#avatarFile',{'name':'test.png','mimeType':'image/png','buffer':png})
+    wait(b,"draft.startsWith('data:image/jpeg;base64,')&&draft.length<=8192")
+    b.click('#saveProfile')
+    if not old:
+        wait(a,"peers[0].avatar?.startsWith('data:image/jpeg;base64,')")
+        wait(a,"portraits[1].image.naturalWidth===96")
+    a.click('#other .portrait')
+    a.fill('#personal','40')
+    assert a.evaluate("Math.abs(audio.volume-.34)<.001&&outputs[1].volume===.85&&outputs[2].volume===.85")
+    a.click('#silence')
+    assert a.evaluate("audio.muted&&!outputs[1].muted&&!outputs[2].muted")
+    b.click('#mute');wait(a,"peers[0].muted&&audio.muted")
+    b.click('#mute');wait(a,"!peers[0].muted&&audio.muted&&peers[0].level===40")
+    a.click('#normal');a.click('#closeMix')
+    assert a.evaluate("outputs.every(el=>el.volume===.85&&!el.muted)")
+    b.click('#me .portrait');b.uncheck('#shareAvatar');b.click('#saveProfile')
+    wait(a,"!peers[0].avatar")
+    config.check('#onlySpeaking');wait(a,"prefs.onlySpeaking")
+    config.uncheck('#overlay');wait(a,"overlayKey===''&&!painting")
+    print('PASS avatar, personal gain and mute across roster refresh, overlay off')
     if os.getenv('PREVIEW'):a.screenshot(path='/tmp/squad14.png')
     e.click('#join');wait(e,"!session&&$('message').textContent===errors.room4")
     e.click('#squad');e.click('#join');wait(e,"!session&&$('message').textContent===errors.full")
@@ -116,10 +188,13 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
     verify(group,'阿橘')
     b.click('#free');verify(group)
     print('PASS squad PTT release and free mode')
+    a.click('#other .portrait');a.fill('#personal','30');a.click('#silence')
     leave(b);group.pop('阿橘')
+    wait(a,"!$('mixer').open")
     verify(group)
     join(e);group['新月']=e
     verify(group)
+    assert a.evaluate("peers[0].name==='新月'&&peers[0].level===100&&!audio.muted&&!peers[0].avatar")
     print('PASS stable stream assignment after replacement')
     server.kill();server.wait()
     wait(a,'session&&!attempt')

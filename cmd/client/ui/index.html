@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星语 AstraVox · 小队语音</title><script src="theme.js"></script><link rel="stylesheet" href="style.css"><link rel="icon" href="logo.svg"></head>
+<title>星语 AstraVox · 小队语音</title><script src="theme.js"></script><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="game.css"><link rel="icon" href="logo.svg"></head>
 <body>
 <div class="app">
 <header><div class="brand"><img src="logo.svg" alt="">星语 <span>AstraVox</span></div>
@@ -62,4 +62,21 @@
 <div id="shortcut">全局静音 <kbd>Ctrl + Alt + M</kbd></div>
 <button id="join" disabled><i data-i="phone"></i><span>加入语音</span></button>
 </footer>
-</div><audio id="audio" autoplay></audio><audio id="audio2" autoplay></audio><audio id="audio3" autoplay></audio><audio id="earAudio"></audio><script src="version.js"></script><script src="prefs.js"></script><script src="features.js"></script><script src="updates.js"></script><script src="app.js"></script></body></html>
+</div>
+<dialog id="profile" aria-labelledby="profileTitle">
+<h2 id="profileTitle">我的头像</h2>
+<div id="avatarSample"></div><div id="cats"></div>
+<input type="file" id="avatarFile" accept="image/png,image/jpeg,image/webp" hidden>
+<div class="options"><button id="upload">选择图片</button><button id="resetAvatar">恢复默认</button></div>
+<p id="fileInfo" role="status">支持 JPG、PNG、WebP，最大 8 MB。自动居中裁剪。</p>
+<label class="check"><input type="checkbox" id="shareAvatar">向房间内队友分享缩略图</label>
+<p id="sharing"></p>
+<div class="actions"><button id="cancelProfile">取消</button><button id="saveProfile" class="primary">保存头像</button></div>
+</dialog>
+<dialog id="mixer" aria-labelledby="mixName">
+<h2 id="mixName"></h2><label for="personal">队友音量 <output id="personalValue" for="personal"></output></label>
+<input id="personal" type="range" min="0" max="100">
+<p>相对于耳机总音量，仅影响你听到的声音。队友离房后重置。</p>
+<div class="actions"><button id="silence">单独静音</button><button id="normal">重置</button><button id="closeMix" class="primary">完成</button></div>
+</dialog>
+<audio id="audio" autoplay></audio><audio id="audio2" autoplay></audio><audio id="audio3" autoplay></audio><audio id="earAudio"></audio><script src="version.js"></script><script src="prefs.js"></script><script src="features.js"></script><script src="updates.js"></script><script src="game.js"></script><script src="overlay.js"></script><script src="app.js"></script></body></html>

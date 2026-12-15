@@ -53,3 +53,4 @@ func quitApp()                    {}
 func updaterMode() bool                  { return false }
 func cleanupInstaller()                  {}
 func installUpdate([]byte, string) error { return invalidRelease }
+func refreshOverlay() bool               { return true }

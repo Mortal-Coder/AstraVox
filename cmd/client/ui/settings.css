@@ -47,3 +47,17 @@ footer{position:static;margin-top:auto;justify-content:space-between;font-size:1
 #downloadPercent{color:var(--mint)}
 .releaseCard:has(#transfer:not([hidden])) #updateStatus{min-height:0}
 #updates .fx{gap:2px}
+
+#game label{margin-top:13px}
+.gameChoices{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#previewOverlay{background:var(--active);color:var(--mint);border-radius:9px;padding:10px 20px;margin-top:20px}
+#general .themes{margin:14px 0}
+#general .themes label{padding:8px 10px;gap:6px}
+#general .sample{height:36px}
+.accents{display:flex;justify-content:space-between;gap:6px;padding:0;border:0;margin:0}
+.accents label{display:flex;justify-content:center;flex:1;gap:6px;cursor:pointer;font-size:13px;border:1px solid transparent;padding:7px 0;border-radius:9px;margin:8px 0 0}
+.accents label:has(:checked){border-color:var(--mint);background:var(--active);color:var(--mint)}
+.accents input{appearance:none;width:15px;height:15px;margin:0;border-radius:50%;background:#57dab3;box-shadow:inset 0 0 0 1px #0001}
+.accents [value=blue]{background:#66b8fc}.accents [value=iris]{background:#b398fa}.accents [value=rose]{background:#f591b9}.accents [value=amber]{background:#ffba52}
+#general .fx{margin-top:8px;padding-top:10px}
+#general h2{margin:18px 0 0}

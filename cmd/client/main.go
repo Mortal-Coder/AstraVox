@@ -47,6 +47,7 @@ func main() {
 	root, _ := fs.Sub(ui, "ui")
 	mux.Handle("/", http.FileServerFS(root))
 	mux.Handle("/updates/", &updater{client: updateHTTP, install: installUpdate})
+	mux.HandleFunc("/overlay", overlayRequest)
 	mux.HandleFunc("/version.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
 		w.Write([]byte("const clientVersion = '" + clientVersion + "';"))
@@ -58,7 +59,7 @@ func main() {
 			http.Error(w, "Invalid host", 403)
 			return
 		}
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://"+host+"; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://"+host+"; media-src 'self' blob:; img-src 'self' data: blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		mux.ServeHTTP(w, r)
@@ -104,7 +105,13 @@ func control(ws *websocket.Conn) {
 	defer close(done)
 	cfg := make(chan shared.Msg, 8)
 	go desktopEvents(ws, done, cfg)
-	defer func() { closeToTray.Store(false); autoHide.Store(false); restoreHidden() }()
+	defer func() {
+		latestFrame.Store(nil)
+		refreshOverlay()
+		closeToTray.Store(false)
+		autoHide.Store(false)
+		restoreHidden()
+	}()
 	for {
 		m, e := shared.Read(ws, 24*time.Hour)
 		if e != nil {
@@ -224,6 +231,10 @@ func call(local *websocket.Conn) {
 				shared.Write(local, shared.Msg{Type: "storage"})
 			}
 		case "error", "peer":
+		case "avatar":
+			if !shared.ValidAvatar(m.Avatar) {
+				continue
+			}
 		case "pong":
 			continue
 		default:
@@ -277,7 +288,16 @@ func relayMute(local, remote *websocket.Conn, initial bool, done <-chan struct{}
 	}()
 	for {
 		m, err := shared.Read(local, 24*time.Hour)
-		if err != nil || m.Type != "mute" {
+		if err != nil {
+			return
+		}
+		if m.Type == "avatar" {
+			if shared.ValidAvatar(m.Avatar) && shared.Write(remote, shared.Msg{Type: "avatar", Avatar: m.Avatar}) != nil {
+				return
+			}
+			continue
+		}
+		if m.Type != "mute" {
 			return
 		}
 		latest.Store(m.Muted)

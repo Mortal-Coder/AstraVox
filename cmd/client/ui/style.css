@@ -134,3 +134,15 @@ progress::-webkit-progress-value{border-radius:8px;background:var(--mint)}
 @media(max-width:815px){#loss,.brand span{display:none}header{gap:9px}}
 @media(max-width:670px){header .stats{display:none}#themeToggle{margin-left:auto}#gear,#tray{margin-left:0}}
 @media(max-width:520px){header .status{display:none}header{gap:5px}#tray{padding:8px}}
+
+:root[data-accent=blue]{--bright:#80caff;--deep:#145ca8;--hue:43deg}
+:root[data-accent=iris]{--bright:#c2abff;--deep:#6841ae;--hue:105deg}
+:root[data-accent=rose]{--bright:#ffaaca;--deep:#a82c68;--hue:174deg}
+:root[data-accent=amber]{--bright:#ffcc79;--deep:#925000;--hue:235deg}
+:root[data-accent]:not([data-accent=mint]){
+ --mint:var(--bright);--onMint:#101826;--mark:var(--mint);--active:color-mix(in srgb,var(--mint) 17%,var(--control))
+}
+:root[data-theme=light][data-accent]:not([data-accent=mint]){--mint:var(--deep);--onMint:white;--active:color-mix(in srgb,var(--bright) 28%,white)}
+[data-accent]:not([data-accent=mint]) .sky{background:radial-gradient(ellipse at 15% 40%,color-mix(in srgb,var(--bright) 26%,transparent),transparent 68%),linear-gradient(145deg,var(--panel),color-mix(in srgb,var(--bright) 12%,var(--control)))}
+.brand img{filter:hue-rotate(var(--hue,0deg))}
+#me{--tint:var(--mint)}

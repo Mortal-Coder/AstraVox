@@ -50,6 +50,9 @@ type Member struct {
 }
 
 type Msg struct {
+	Profiles bool     `json:"profiles,omitempty"`
+	Slot     int      `json:"slot,omitempty"`
+	Avatar   string   `json:"avatar,omitempty"`
 	Capacity int      `json:"capacity,omitempty"`
 	Peers    []Member `json:"peers,omitempty"`
 	Type     string   `json:"type"`

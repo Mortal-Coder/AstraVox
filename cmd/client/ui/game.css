@@ -1,0 +1,23 @@
+button.portrait{display:block;aspect-ratio:1;padding:0}
+.portrait img,#avatarSample img,#cats svg{display:block;border-radius:50%;width:100%;height:auto}
+.portrait b{position:absolute;right:-4px;bottom:0;border:2px solid var(--panel);background:var(--elevated);border-radius:18px;display:flex;align-items:center;justify-content:center;padding:4px 6px;gap:3px;font-size:11px;color:var(--ink);font-variant-numeric:tabular-nums}
+#me .portrait b{padding:6px;background:var(--mint);color:var(--onMint)}
+.portrait b svg{width:14px;height:14px;stroke:currentColor;stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.portrait .silent,#silence[aria-pressed=true]{color:var(--red);background:var(--dangerBg)}
+.portrait:disabled{opacity:.8}
+dialog{width:min(390px,92vw);padding:24px;color:var(--ink);background:var(--panel);border:1px solid var(--edge);border-radius:20px;box-shadow:0 20px 80px #03091955}
+dialog::backdrop{background:#05091799}
+dialog h2{font-size:19px;margin:0 0 18px;overflow-wrap:anywhere}
+dialog p{color:var(--muted);font-size:12px;line-height:1.65;margin:9px 0 16px}
+dialog .check{font-size:14px}
+dialog button{border-radius:9px;background:var(--elevated);padding:10px 16px}
+dialog .primary{background:var(--mint);color:var(--onMint);font-weight:600}
+#avatarSample{width:90px;margin:auto}
+#cats,.options,.actions{display:flex;gap:10px;justify-content:center;margin-top:16px}
+#cats button{border-radius:50%;width:48px;padding:2px;border:2px solid transparent}
+#cats button[aria-pressed=true]{border-color:var(--mint)}
+.options button{flex:1}
+.actions{border-top:1px solid var(--border);padding-top:18px;justify-content:flex-end}
+#mixer label{display:flex;justify-content:space-between;margin-bottom:10px}
+#personalValue{color:var(--mint)}
+#silence{margin-right:auto}

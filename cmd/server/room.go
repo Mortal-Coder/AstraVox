@@ -24,13 +24,15 @@ type Room struct {
 	capacity int
 }
 type Peer struct {
-	ws     *websocket.Conn
-	name   string
-	muted  bool
-	seat   int
-	out    [3]output
-	events chan shared.Msg
-	source *byte
+	profiles bool
+	avatar   string
+	ws       *websocket.Conn
+	name     string
+	muted    bool
+	seat     int
+	out      [3]output
+	events   chan shared.Msg
+	source   *byte
 }
 
 type output struct {
@@ -146,6 +148,35 @@ func (r *Room) forward(from *Peer, track *webrtc.TrackRemote) {
 		r.mu.Unlock()
 	}
 }
+
+// Send images separately from frequent mute notices. Only capable clients
+// receive these, and a sender can never choose its own slot or display name.
+func (p *Peer) sendAvatar(from *Peer) {
+	if !p.profiles || p == from {
+		return
+	}
+	select {
+	case p.events <- shared.Msg{Type: "avatar", Name: from.name, Slot: p.slot(from), Avatar: from.avatar}:
+	default:
+		go p.ws.CloseNow()
+	}
+}
+func (r *Room) setAvatar(p *Peer, value string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if p.avatar == value {
+		return
+	}
+	p.avatar = value
+	if r.members[p] {
+		for to, ready := range r.members {
+			if ready {
+				to.sendAvatar(p)
+			}
+		}
+	}
+}
+
 func (r *Room) notifyLocked() {
 	for p, ready := range r.members {
 		if !ready {
@@ -181,7 +212,7 @@ func (r *Room) serve(ws *websocket.Conn) {
 		shared.Write(ws, shared.Msg{Type: "error", Code: "offer"})
 		return
 	}
-	p := &Peer{source: new(byte), ws: ws, name: name, muted: hello.Muted, events: make(chan shared.Msg, 12)}
+	p := &Peer{profiles: hello.Profiles, source: new(byte), ws: ws, name: name, muted: hello.Muted, events: make(chan shared.Msg, 12)}
 	if code := r.reserve(p, capacity); code != "" {
 		shared.Write(ws, shared.Msg{Type: "error", Code: code})
 		return
@@ -233,9 +264,23 @@ func (r *Room) serve(ws *websocket.Conn) {
 			return
 		}
 		if s == webrtc.PeerConnectionStateConnected {
+			if r.members[p] {
+				return
+			}
 			r.members[p] = true
 			log.Printf("已接通 | %d/%d", len(r.members), capacity)
 			r.notifyLocked()
+			for other, ready := range r.members {
+				if !ready || other == p {
+					continue
+				}
+				if other.avatar != "" {
+					p.sendAvatar(other)
+				}
+				if p.avatar != "" {
+					other.sendAvatar(p)
+				}
+			}
 		} else if s == webrtc.PeerConnectionStateDisconnected || s == webrtc.PeerConnectionStateClosed {
 			r.members[p] = false
 			r.notifyLocked()
@@ -262,12 +307,17 @@ func (r *Room) serve(ws *websocket.Conn) {
 		}
 	}()
 	budget := rate.NewLimiter(8, 20)
+	avatars := rate.NewLimiter(1, 3)
 	for {
 		m, e := shared.Read(ws, 18*time.Second)
 		if e != nil || !budget.Allow() {
 			return
 		}
 		switch m.Type {
+		case "avatar":
+			if p.profiles && avatars.Allow() && shared.ValidAvatar(m.Avatar) {
+				r.setAvatar(p, m.Avatar)
+			}
 		case "mute":
 			r.mu.Lock()
 			// A long mute must not look like a burst of lost SRTP packets.
@@ -307,5 +357,5 @@ func answer(pc *webrtc.PeerConnection, ws *websocket.Conn, sdp string) error {
 	if desc == nil || !strings.Contains(desc.SDP, "a=candidate:") {
 		return fmt.Errorf("no interface")
 	}
-	return shared.Write(ws, shared.Msg{Type: "answer", SDP: desc.SDP})
+	return shared.Write(ws, shared.Msg{Type: "answer", Profiles: true, SDP: desc.SDP})
 }

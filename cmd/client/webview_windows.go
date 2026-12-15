@@ -217,7 +217,7 @@ func launch(url string) error {
 	defer notify(2)
 	win("SetTimer", home.hwnd, 1, 350, 0)
 	win("ShowWindow", home.hwnd, 5)
-	os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
+	os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required --disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows")
 	if err := initRuntime(); err != nil {
 		return err
 	}
@@ -236,12 +236,12 @@ func launch(url string) error {
 	return startupErr
 }
 
-var shortcutActions = []string{"toggle", "deafen", "mode"}
+var shortcutActions = []string{"toggle", "deafen", "mode", "overlay"}
 var settingsStarted bool
 
 func bindHotkeys(value string) string {
 	fields := strings.Split(value, ",")
-	if len(fields) != 3 {
+	if len(fields) != len(shortcutActions) {
 		return "配置无效"
 	}
 	var packed uintptr
@@ -260,7 +260,7 @@ func bindHotkeys(value string) string {
 	}
 	missing := win("SendMessageW", mainHWND.Load(), bindMsg, packed, 0)
 	var names []string
-	for i, label := range []string{"麦克风", "耳机", "切换模式"} {
+	for i, label := range []string{"麦克风", "耳机", "切换模式", "游戏悬浮窗"} {
 		if missing&(1<<i) != 0 {
 			names = append(names, label)
 		}
@@ -329,7 +329,7 @@ func windowProc(h, msg, w, l uintptr) uintptr {
 		}
 		return mask
 	case 0x312:
-		if w >= 1 && w <= 3 {
+		if w >= 1 && w <= uintptr(len(shortcutActions)) {
 			action(shortcutActions[w-1])
 		}
 		return 0
@@ -355,6 +355,16 @@ func windowProc(h, msg, w, l uintptr) uintptr {
 			action("hidden")
 		}
 		return 0
+	case overlayMsg:
+		if !paintOverlay() {
+			closeOverlay()
+			action("overlayError")
+		}
+		return 0
+	case 0x7e, 0x232: // display changed, or the user finished moving the window
+		if h == home.hwnd && latestFrame.Load() != nil {
+			refreshOverlay()
+		}
 	case 0x10:
 		if s == &prefs {
 			win("ShowWindow", h, 0)
@@ -366,6 +376,7 @@ func windowProc(h, msg, w, l uintptr) uintptr {
 		}
 		fallthrough
 	case quitMsg:
+		closeOverlay()
 		mainHWND.Store(0)
 		trayOK.Store(false)
 		notify(2)

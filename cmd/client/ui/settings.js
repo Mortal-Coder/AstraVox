@@ -4,7 +4,7 @@ const key=location.hash.slice(1)||sessionStorage.configKey;
 sessionStorage.configKey=key;history.replaceState(null,'',location.pathname);
 const bus=busFor(key),p=readPrefs();
 let pttKey='';
-const chords=['muteKey','deafKey','modeKey'];
+const chords=['muteKey','deafKey','modeKey','overlayKey'];
 for(const id of chords){
  const select=$(id);select.add(new Option('禁用','-'));
  for(const mod of ['A','S'])for(const name of 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'){
@@ -99,3 +99,5 @@ bus.postMessage({type:'sync'});
 $('play').onclick=()=>bus.postMessage({type:'preview'});
 $('done').onclick=()=>{bus.postMessage({type:'close'});if(!window.chrome?.webview)window.close()};
 document.onkeydown=e=>{if(e.key==='Escape')$('done').click()};
+
+$('previewOverlay').onclick=()=>bus.postMessage({type:'previewOverlay'});

@@ -3,7 +3,7 @@
 <body><main>
 <nav><div class="brand"><img src="logo.svg" alt="">星语</div>
 <button data-pane="sound">声音处理</button><button data-pane="keys">快捷操作</button>
-<button data-pane="alerts">提示音</button><button data-pane="general">外观与启动</button><button data-pane="updates" id="updateTab">版本更新</button><small id="version"></small></nav>
+<button data-pane="game">游戏悬浮窗</button><button data-pane="alerts">提示音</button><button data-pane="general">外观与启动</button><button data-pane="updates" id="updateTab">版本更新</button><small id="version"></small></nav>
 <article>
 <div id="sound">
 <h1>声音处理</h1>
@@ -29,6 +29,18 @@
 <label>按住期间保留原音量的<output for="duckLevel"></output></label>
 <input id="duckLevel" type="range" min="0" max="80" step="5" data-unit="%">
 <p>只调整队友音量，不影响你的麦克风。松开按键恢复，设为 0% 可临时静音。</p><p id="conflict"></p></div>
+<div id="game" hidden>
+<h1>游戏悬浮窗</h1>
+<p>在星语所在屏幕置顶显示队友和发言状态。鼠标可穿透，建议游戏使用无边框窗口模式。</p>
+<label>通话时显示<input type="checkbox" id="overlay"></label>
+<label>快速开关<select id="overlayKey"></select></label>
+<label>显示位置<select id="corner"><option value="tl">左上角</option><option value="tr">右上角</option><option value="bl">左下角</option><option value="br">右下角</option></select></label>
+<div class="gameChoices"><label>仅显示发言者<input type="checkbox" id="onlySpeaking"></label><label>横向排列<input type="checkbox" id="horizontal"></label></div>
+<label>显示大小<output for="scale"></output></label>
+<input id="scale" type="range" min="75" max="150" step="5" data-unit="%">
+<label>不透明度<output for="opacity"></output></label>
+<input id="opacity" type="range" min="30" max="100" step="5" data-unit="%">
+<button id="previewOverlay">预览 5 秒</button></div>
 <div id="alerts" hidden><h1>提示音</h1><p>提示音在本机播放，不会混入语音发送轨道。</p>
 <div class="fx"><label>手动开麦 / 静音<input type="checkbox" id="notifyMute"></label>
 <label>队友加入 / 离开<input type="checkbox" id="notifyPeer"></label>
@@ -41,11 +53,18 @@
 <label><span class="sample night" aria-hidden="true"></span>暗色<input type="radio" name="theme" value="dark"></label>
 <label><span class="sample day" aria-hidden="true"></span>亮色<input type="radio" name="theme" value="light"></label>
 </fieldset>
+<fieldset class="accents"><legend>主题配色</legend>
+<label><input type="radio" name="accent" value="mint">薄荷</label>
+<label><input type="radio" name="accent" value="blue">海蓝</label>
+<label><input type="radio" name="accent" value="iris">鸢尾</label>
+<label><input type="radio" name="accent" value="rose">樱粉</label>
+<label><input type="radio" name="accent" value="amber">琥珀</label>
+</fieldset>
 <h2>启动与托盘</h2>
 <div class="fx"><label>启动时自动加入上次房间<input type="checkbox" id="automatic"></label></div>
-<p>先在主窗口勾选「记住邀请码」并成功加入一次。自动加入会启动麦克风并使用上次发言模式，自由发言下队友可直接听见你。</p>
+<p>需先记住邀请码。入房会启动麦克风并沿用上次发言模式，自由发言时队友能直接听见你。</p>
 <div class="fx"><label>关闭主窗口时收起到托盘<input type="checkbox" id="closeTray"></label></div>
-<p>开启后，点右上角 × 仍会保持语音。彻底退出请右键托盘图标，选择「退出星语」。最小化行为可在主窗口单独设置。</p>
+<p>关闭后保持通话。彻底退出请右键托盘图标，选择「退出星语」。</p>
 </div>
 <div id="updates" hidden>
 <h1>版本更新</h1>

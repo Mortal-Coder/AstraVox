@@ -9,7 +9,7 @@ function sharePrefs(warn=''){
     keys:[...binding.options].map(o=>[o.value,o.text]),fail:missingKeys,warn});
 }
 function bindKeys(){
-  send(ctrl,{type:'keys',code:[prefs.muteKey,prefs.deafKey,prefs.modeKey].join(',')});
+  send(ctrl,{type:'keys',code:[prefs.muteKey,prefs.deafKey,prefs.modeKey,prefs.overlayKey].join(',')});
 }
 function syncDuck(){
   const key=attempt?.live&&hasPeer()&&prefs.duckKey!=='-'&&prefs.duckKey!==binding.value?prefs.duckKey:'';
@@ -99,12 +99,14 @@ function featureControls(){
     if(m.type==='sync'){sharePrefs();publishUpdate(true)}
     if(m.type==='checkUpdate')checkUpdate();
     if(m.type==='installUpdate')installClient();
+    if(m.type==='previewOverlay')previewOverlay();
     if(m.type==='preview')cue('',true);
     if(m.type==='close')send(ctrl,{type:'settings',code:'close'});
     if(m.type==='prefs'){
       const old=prefs;prefs=readPrefs();
       if(!prefs.automatic&&autoTimer)cancelAuto();
-      if(old.muteKey!==prefs.muteKey||old.deafKey!==prefs.deafKey||old.modeKey!==prefs.modeKey)bindKeys();
+      if(old.muteKey!==prefs.muteKey||old.deafKey!==prefs.deafKey||old.modeKey!==prefs.modeKey||old.overlayKey!==prefs.overlayKey)bindKeys();
+      if(old.overlay&&!prefs.overlay)stopPreview();
       if(ear)$('earAudio').volume=prefs.earLevel/100;
       render();
       if(prefs.automatic&&!$('remember').checked)sharePrefs('请在主窗口勾选记住邀请码，并成功加入一次');

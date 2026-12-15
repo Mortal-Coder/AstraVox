@@ -78,6 +78,11 @@ function setRoster(m){
     if(!signalLost)cue('notifyPeer',joined);
     if(hasPeer()!==next.some(Boolean))configureGate(true);
   }
+  next.forEach((p,i)=>{
+    const old=peers[i];
+    if(old?.name===p.name){old.muted=!!p.muted;next[i]=old}
+    else next[i]={name:p.name,muted:!!p.muted,level:100};
+  });
   peers=next;render();
 }
 let ctrl, ready=false, muted=false, deaf=false, media=null, session=null, attempt=null;
@@ -192,6 +197,11 @@ function controls(){
       if(m.invite){$('invite').value=m.invite;$('remember').checked=true}
       readyFeatures(m);render();startUpdates();
     }else if(m.type==='keys'){missingKeys=m.code||'';keyStatus();sharePrefs()}
+    else if(m.type==='overlayError')hint('无法显示悬浮窗，请检查显示器设置后重试',true);
+    else if(m.type==='overlay'){
+      stopPreview();prefs.overlay=!prefs.overlay;localStorage.prefs12=JSON.stringify(prefs);
+      sharePrefs();render();hint(prefs.overlay?'已开启游戏悬浮窗，通话时显示':'已关闭游戏悬浮窗');
+    }
     else if(m.type==='mode')setTalkMode(ptt?'smart':smart?false:true);
     else if(m.type==='duckdown'||m.type==='duckup')duckEvent(m);
     else if(m.type==='hidden'){if(testing){release();render();hint('已停止测试和耳返')}}
@@ -203,7 +213,7 @@ function controls(){
     else if(m.type==='exit'){leave();window.close()}
     else if(m.type==='trayError')hint('无法收起窗口，请检查系统托盘图标是否可用',true);
   };
-  ctrl.onclose=()=>{ready=false;leave(errors.bridge)};
+  ctrl.onclose=()=>{stopPreview();ready=false;leave(errors.bridge)};
 }
 function render(){
   syncMic();desktopState();publishUpdate();
@@ -235,7 +245,7 @@ function render(){
   $('ear').hidden=!testing;$('ear').disabled=acquiring||deaf;
   $('test').textContent=testing?'结束测试':'测试麦克风';
   document.querySelector('.pair').classList.toggle('duet',hasPeer());
-  showLevels(0);
+  paintSeats();showLevels(0);
 }
 function showLevels(a){
   const speaking=(smart?!!media?.gate?.open:a>.016)&&!blocked();
@@ -248,6 +258,7 @@ function showLevels(a){
     state.textContent=!p?'等待加入':p.muted?'已静音':speaking?'正在说话':'已入座';
   });
   $('myState').textContent=muted?'麦克风已关闭':watch&&!held?'等待按键':testing?'测试中':!attempt?.live?'未入座':speaking?'正在说话':'已入座';
+  drawOverlay();
   $('level').style.width=Math.min(100,Math.sqrt(a)*155)+'%';
 }
 function updateVolumes(){
@@ -256,11 +267,12 @@ function updateVolumes(){
     $(id+'Value').textContent=el.value+'%';
     el.style.setProperty('--fill',el.value/(el.max||100)*100+'%');
   }
-  for(const el of outputs){
-    el.volume=$('volume').value/100*(duck?prefs.duckLevel/100:1);
-    el.muted=deaf;
-  }
-  $('volumeValue').textContent=Math.round(audio.volume*100)+'%';
+  const master=$('volume').value/100*(duck?prefs.duckLevel/100:1);
+  outputs.forEach((el,i)=>{
+    el.volume=master*((peers[i]?.level??100)/100);
+    el.muted=deaf||!!peers[i]?.quiet;
+  });
+  $('volumeValue').textContent=Math.round(master*100)+'%';
   $('deafen').querySelector('span').textContent=deaf?'已关闭':duck?'降音中':'耳机';
   $('deafen').classList.toggle('duck',duck&&!deaf);
   configureGate();
@@ -392,7 +404,7 @@ function level(node){
 }
 setInterval(()=>{
   if(held&&Date.now()>=lease){resetHold();render()}
-  if(media && !document.hidden)showLevels(level(media.meter));
+  if(media && (!document.hidden||prefs.overlay))showLevels(level(media.meter));
 },95);
 
 function clearCall(){
@@ -406,7 +418,7 @@ function clearCall(){
   $('rtt').textContent='-- ms';$('loss').textContent='丢包 --';
 }
 function leave(reason=''){
-  signalLost=false;
+  stopPreview();signalLost=false;
   clearTimeout(session?.timer);session=null;clearCall();release();started=0;
   $('clock').textContent='00:00';status('未连接');render();
   hint(reason||'已离开语音，麦克风采集已停止',!!reason);
@@ -436,7 +448,12 @@ async function connect(){
     if(m.type==='error'){retry(a,m.code);return}
     if(m.type==='storage')hint(errors.storage,true);
     if(m.type==='peer')setRoster(m);
+    if(m.type==='avatar'){
+      const p=peers[m.slot??0];
+      if(p&&p.name===m.name){p.avatar=m.avatar||'';paintSeats()}
+    }
     if(m.type==='answer'){
+      a.profiles=!!m.profiles;publishAvatar();
       a.answered=true;
       try{await pc.setRemoteDescription({type:'answer',sdp:m.sdp})}
       catch{retry(a,'offer')}
@@ -486,7 +503,7 @@ async function connect(){
       await pc.setLocalDescription(offer);
       if(attempt!==a)return;
       // ICE Lite server responds to client checks. No client candidates need signaling.
-      a.closed=blocked();send(ws,{type:'offer',sdp:offer.sdp,muted:a.closed,...session.info});a.sent=true;
+      a.closed=blocked();send(ws,{type:'offer',profiles:true,sdp:offer.sdp,muted:a.closed,...session.info});a.sent=true;
     }catch{retry(a,'offer')}
   };
 }
@@ -525,4 +542,4 @@ document.addEventListener('pointerdown',()=>{for(const el of outputs)if(el.pause
 window.addEventListener('pagehide',()=>{leave();ctrl?.close()});
 navigator.mediaDevices.ondevicechange=()=>{monitor(false);devices().then(sink).catch(()=>{})};
 $('cancelAuto').onclick=cancelAuto;
-featureControls();devices().catch(()=>{});render();updateVolumes();controls();
+initGame();featureControls();devices().catch(()=>{});render();updateVolumes();controls();

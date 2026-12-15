@@ -97,3 +97,52 @@ func TestOfferLayout(t *testing.T) {
 		t.Fatal("capacity mismatch")
 	}
 }
+
+func TestAvatarEvents(t *testing.T) {
+	room := Room{members: make(map[*Peer]bool), capacity: 4}
+	var people [4]*Peer
+	for i := range people {
+		p := &Peer{profiles: i != 1, name: "same", seat: i, events: make(chan shared.Msg, 8)}
+		people[i] = p
+		room.members[p] = true
+	}
+	from := people[2]
+	room.setAvatar(from, "cat1")
+	room.setAvatar(from, "cat1")
+	room.notifyLocked()
+	room.setAvatar(from, "")
+	for i, to := range people {
+		receiving := i == 0 || i == 3
+		if receiving {
+			select {
+			case a := <-to.events:
+				if a.Type != "avatar" || a.Slot != to.slot(from) || a.Avatar != "cat1" {
+					t.Fatal(a)
+				}
+			default:
+				t.Fatal("missing avatar")
+			}
+		}
+		select {
+		case event := <-to.events:
+			if event.Type != "peer" || event.Avatar != "" {
+				t.Fatal("unexpected roster", event)
+			}
+		default:
+			t.Fatal("no roster")
+		}
+		if receiving {
+			select {
+			case a := <-to.events:
+				if a.Type != "avatar" || a.Avatar != "" {
+					t.Fatal("bad clear", a)
+				}
+			default:
+				t.Fatal("missing clear")
+			}
+		}
+		if len(to.events) != 0 {
+			t.Fatal("redundant event")
+		}
+	}
+}
