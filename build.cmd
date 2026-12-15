@@ -12,4 +12,5 @@ go build -buildvcs=false -trimpath -ldflags="-s -w -H=windowsgui" -o dist\Duo.ex
 copy /y runtime\WebView2Loader.dll dist\WebView2Loader.dll || exit /b 1
 if /i not "%~1"=="all" exit /b 0
 go build -buildvcs=false -trimpath -ldflags="-s -w" -o dist\DuoServer.exe ./cmd/server || exit /b 1
+copy /y scripts\server\*.bat dist\ >nul || exit /b 1
 echo Built dist\Duo.exe and dist\DuoServer.exe

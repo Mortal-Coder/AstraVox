@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -10,6 +11,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"log"
 	"math/big"
@@ -21,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"duo"
 	"duo/internal/shared"
 	"github.com/coder/websocket"
 	"github.com/pion/transport/v5/stdnet"
@@ -35,14 +38,14 @@ type config struct {
 	Secret, Cert, Key string
 }
 
-func setup() (config, error) {
+func setup(interactive bool) (config, error) {
 	var c config
 	b, err := os.ReadFile("server.json")
 	if err == nil {
 		err = json.Unmarshal(b, &c)
 		return c, err
 	}
-	if !os.IsNotExist(err) {
+	if !os.IsNotExist(err) || !interactive {
 		return c, err
 	}
 	fmt.Print("星语 | 请输入云服务器公网 IPv4 地址 / Public IPv4: ")
@@ -72,22 +75,35 @@ func setup() (config, error) {
 	if err != nil {
 		return c, err
 	}
-	return c, os.WriteFile("server.json", b, 0600)
+	f, err := os.OpenFile("server.json", os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
+	if err != nil {
+		return c, err
+	}
+	_, err = f.Write(b)
+	return c, errors.Join(err, f.Close())
 }
 
-func run() error {
-	c, err := setup()
-	if err != nil {
-		return err
-	}
+func credentials(c config) (tls.Certificate, string, error) {
 	cert, err := tls.X509KeyPair([]byte(c.Cert), []byte(c.Key))
 	if err != nil {
-		return err
+		return cert, "", err
 	}
 	addr := fmt.Sprintf("%s:%d", c.IP, c.Port)
 	invite := shared.Invite{Addr: addr, Pin: shared.Pin(cert.Certificate[0]), Secret: c.Secret}
 	if _, err = shared.Parse(invite.String()); err != nil {
-		return fmt.Errorf("请检查 server.json 中的 IP、Port 和 Secret")
+		return cert, "", fmt.Errorf("请检查 server.json 中的 IP、Port 和 Secret")
+	}
+	return cert, invite.String(), nil
+}
+
+func run(ctx context.Context, ready chan<- struct{}, stats bool) error {
+	c, err := setup(ready == nil)
+	if err != nil {
+		return err
+	}
+	cert, invite, err := credentials(c)
+	if err != nil {
+		return err
 	}
 	var bind net.IP
 	if ip := net.ParseIP(c.IP); ip.IsLoopback() {
@@ -99,7 +115,7 @@ func run() error {
 	}
 	defer udp.Close()
 	traffic := &counter{PacketConn: udp}
-	if len(os.Args) > 1 && os.Args[1] == "-stats" {
+	if stats {
 		go traffic.report()
 	}
 	mux := webrtc.NewICEUDPMux(nil, traffic)
@@ -134,6 +150,9 @@ func run() error {
 			return
 		}
 		defer ws.CloseNow()
+		// HTTP server shutdown doesn't close upgraded WebSockets.
+		stop := context.AfterFunc(ctx, func() { ws.CloseNow() })
+		defer stop()
 		ws.SetReadLimit(32768)
 		room.serve(ws)
 	})
@@ -143,24 +162,49 @@ func run() error {
 		return err
 	}
 	defer tcp.Close()
-	if err = os.WriteFile("invite.txt", []byte(invite.String()+"\r\n"), 0600); err != nil {
+	if err = os.WriteFile("invite.txt", []byte(invite+"\r\n"), 0600); err != nil {
 		return err
 	}
-	log.Printf("星语 1.2.0 | %s | TCP + UDP | 等待入房（默认双人，可选四人） | 邀请码已写入 invite.txt，请保持此窗口运行", addr)
-	return srv.Serve(tls.NewListener(netutil.LimitListener(tcp, 24), srv.TLSConfig))
+	log.Printf("星语 %s | %s:%d | TCP + UDP | 邀请码已写入 invite.txt", duo.ServerVersion(), c.IP, c.Port)
+	stop := context.AfterFunc(ctx, func() { srv.Close() })
+	defer stop()
+	if ready != nil {
+		close(ready)
+	} else {
+		fmt.Println("控制台模式，请保持窗口运行。使用 install.bat 可注册系统服务。")
+	}
+	err = srv.Serve(tls.NewListener(netutil.LimitListener(tcp, 24), srv.TLSConfig))
+	if ctx.Err() != nil && errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
 }
+
 func main() {
 	path, err := os.Executable()
 	if err == nil {
 		err = os.Chdir(filepath.Dir(path))
 	}
 	if err == nil {
-		err = run()
+		switch {
+		case len(os.Args) == 1:
+			err = run(context.Background(), nil, false)
+		case os.Args[1] == "-stats":
+			err = run(context.Background(), nil, true)
+		case os.Args[1] == "version":
+			fmt.Println(duo.ServerVersion())
+		case os.Args[1] == "check":
+			_, err = checkRelease()
+		default:
+			err = manage(path, os.Args[1])
+		}
 	}
 	if err != nil {
 		log.Print(err)
-		fmt.Println("按 Enter 退出 / Press Enter")
-		fmt.Scanln()
+		if len(os.Args) == 1 {
+			fmt.Println("按 Enter 退出 / Press Enter")
+			fmt.Scanln()
+		}
 		os.Exit(1)
 	}
 }

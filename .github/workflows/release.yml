@@ -52,6 +52,10 @@ jobs:
           cache: false
       - name: Test Windows replacement, rollback and restart
         run: go test -mod=readonly -v -timeout 2m ./cmd/client
+      - name: Test Windows service installation, upgrade and rollback
+        env:
+          ASTRAVOX_TEST_SCM: '1'
+        run: go test -mod=readonly -v -timeout 4m ./cmd/server
 
   release:
     needs: [check, windows-update]

@@ -50,8 +50,9 @@ def main():
     for key in ("version", "client", "server"):
         if not re.fullmatch(SEMVER, meta[key], re.ASCII):
             raise SystemExit(f"Invalid version for {key}")
-    if tuple(map(int, meta["client"].split("."))) > tuple(map(int, meta["version"].split("."))):
-        raise SystemExit("Client version exceeds release version")
+    for role in ("client", "server"):
+        if tuple(map(int, meta[role].split("."))) > tuple(map(int, meta["version"].split("."))):
+            raise SystemExit(f"{role} version exceeds release version")
     tag = "v" + meta["version"]
     if args.tag is not None and args.tag != tag:
         raise SystemExit(f"Tag mismatch: expected {tag}, got {args.tag}")
@@ -75,6 +76,10 @@ def main():
                             "-ldflags=" + flags, "-o", str(exe), "./cmd/" + role.lower()],
                            cwd=ROOT, env=env, check=True)
             extras = {"WebView2Loader.dll": loader} if role == "Client" else {}
+            if role == "Server":
+                for action in ("install", "uninstall", "start", "stop", "restart", "upgrade"):
+                    name = action + ".bat"
+                    extras[name] = (ROOT / "scripts/server" / name).read_text("ascii").replace("\n", "\r\n").encode("ascii")
             archive = package(role, meta[role.lower()], exe.read_bytes(), readme, extras)
             artifacts[archive.name] = archive.read_bytes()
             print(archive.name, sha(exe.read_bytes()))

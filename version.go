@@ -16,3 +16,11 @@ func ClientVersion() string {
 	}
 	return v.Client
 }
+
+func ServerVersion() string {
+	var v struct{ Server string }
+	if json.Unmarshal(manifest, &v) != nil || v.Server == "" {
+		panic("invalid server version")
+	}
+	return v.Server
+}
