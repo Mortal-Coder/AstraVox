@@ -25,6 +25,7 @@ const releaseBase = "https://github.com/Mortal-Coder/AstraVox/releases/"
 const exeName = "DuoServer.exe"
 const maxArchive = 32 << 20
 
+var installedVersion = duo.ServerVersion()
 var serverFiles = []string{"README.txt", "THIRD-PARTY.txt", "SHA256SUMS.txt", "install.bat", "start.bat", "stop.bat", "restart.bat", "uninstall.bat", "upgrade.bat", exeName}
 var serverLine = regexp.MustCompile(`^([a-f0-9]{64})  (Duo-Server-v((?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7})\.(?:0|[1-9][0-9]{0,7}))-Win64\.zip)$`)
 var checksumRedirect = regexp.MustCompile("^" + regexp.QuoteMeta(releaseBase) + `download/(v[0-9]+\.[0-9]+\.[0-9]+)/SHA256SUMS\.txt$`)
@@ -99,7 +100,7 @@ func fetchAsset(url string, limit int64) ([]byte, string, error) {
 }
 
 func checkRelease() (candidate, error) {
-	fmt.Printf("当前服务端 v%s，正在检查 GitHub 最新正式版…\n", duo.ServerVersion())
+	fmt.Printf("当前服务端 v%s，正在检查 GitHub 最新正式版…\n", installedVersion)
 	b, tag, err := fetchAsset(releaseBase+"latest/download/SHA256SUMS.txt", 16384)
 	if err != nil {
 		return candidate{}, err
@@ -112,7 +113,7 @@ func checkRelease() (candidate, error) {
 		return c, err
 	}
 	fmt.Printf("Release %s · 服务端 v%s\n", tag, c.version)
-	if !newer(c.version, duo.ServerVersion()) {
+	if !newer(c.version, installedVersion) {
 		fmt.Println("没有更高的服务端版本。")
 	} else {
 		fmt.Println("有可用的服务端更新。")
@@ -167,7 +168,7 @@ type serviceControl interface {
 
 func upgrade(s serviceControl, exe string) error {
 	c, err := checkRelease()
-	if err != nil || !newer(c.version, duo.ServerVersion()) {
+	if err != nil || !newer(c.version, installedVersion) {
 		return err
 	}
 	fmt.Println("下载并校验", c.name)
@@ -207,7 +208,7 @@ func replaceServer(s serviceControl, dir, stage string, prepare func(string) err
 	if err != nil {
 		return err
 	}
-	backup, err := os.MkdirTemp(dir, "backup-v"+duo.ServerVersion()+"-")
+	backup, err := os.MkdirTemp(dir, "backup-v"+installedVersion+"-")
 	if err != nil {
 		return err
 	}

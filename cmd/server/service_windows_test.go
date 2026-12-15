@@ -137,6 +137,11 @@ func TestWindowsServiceLifecycle(t *testing.T) {
 		}
 		verify(true)
 	}
+	call("stop")
+	testUpgradeScript(t, dir)
+	verify(false)
+	call("start")
+	verify(true)
 	call("uninstall")
 	if !bytes.Equal(secret, read("server.json")) || !bytes.Equal(invite, read("invite.txt")) {
 		t.Fatal("uninstall removed room data")

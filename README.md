@@ -6,11 +6,17 @@
 
 ## 快速开始
 
-1. 打开仓库的 [Releases](https://github.com/Mortal-Coder/AstraVox/releases) 页面，在对应版本的 **Assets** 下载 Windows 压缩包。首次部署时按[服务端说明](SERVER.md)启动 DuoServer.exe，将邀请码私下发给队友。仅双人模式可沿用服务端 1.0。四人模式需要服务端 1.1.0 或更新版本，保留原 server.json。
+1. 打开仓库的 [Releases](https://github.com/Mortal-Coder/AstraVox/releases) 页面，在对应版本的 **Assets** 下载 Windows 压缩包。首次部署时按[服务端说明](SERVER.md)以管理员身份运行 install.bat 注册并启动 Windows 服务，将邀请码私下发给队友。仅双人模式可沿用服务端 1.0。四人模式需要服务端 1.1.0 或更新版本，保留原 server.json。
 2. 各台游戏电脑分别完整解压客户端，保持 Duo.exe 与 WebView2Loader.dll 在同一目录。启动 Duo.exe，测试麦克风，按需切换发言模式。初次启动默认为自由发言，按键发言默认使用 F8。
 3. 所有人在左上角选择相同的「双人」或「四人」模式，使用同一邀请码加入房间。首位加入者决定本次容量，全部离开后可切换。关闭窗口默认收起到托盘并保持通话。结束通话请离开房间或从托盘退出。
 
 请仅连接可信的服务器。每台客户端与服务端的链路分别加密，服务器参与语音转发。请勿把邀请码、配置、密钥或含有这些信息的截图贴到公开仓库或 Issue 中。客户端使用自有协议，无法直接加入 Mumble、YY 或 Discord 房间。
+
+## Windows 服务
+
+服务端 v1.3.0 起支持开机自动运行。旧版迁移请停止控制台并禁用自启动任务，备份原目录，完整解压新版服务端到原路径并保留 server.json，以管理员身份执行 install.bat。服务名为 AstraVoxServer。
+
+日常使用 start.bat、stop.bat、restart.bat 和 uninstall.bat。在命令行运行 `upgrade.bat check` 仅检查，运行 `upgrade.bat` 有新版时自动升级。具体操作见[服务端部署](SERVER.md)。
 
 ## 四人通话
 
@@ -19,7 +25,7 @@
 ## 游戏体验
 
 - 「设置 → 游戏悬浮窗」可在入房前预览，通话中按 Ctrl + Alt + O 开关。可选择四角位置、显示大小、不透明度和发言者筛选。建议游戏使用无边框窗口模式。
-- 点击队友头像调节个人音量或单独静音。点击自己的头像可选择形象或导入图片，默认仅自己可见。互看头像需要服务端 1.2.0 和客户端 1.5.0 或更新版本，发送者需开启分享。
+- 点击队友头像调节个人音量或单独静音。点击自己的头像可选择形象或导入图片，默认仅自己可见。互看头像需要服务端 1.2.0 及以上和客户端 1.5.0 或更新版本，发送者需开启分享。
 
 ## 外观
 
@@ -35,7 +41,7 @@
 
 ## 构建
 
-Windows x64 安装 Go 1.26.12 后，在项目目录运行 build.cmd。需要联网下载 go.mod / go.sum 中锁定的 Go 模块。结果位于 dist 目录，需一起复制 Duo.exe 和 WebView2Loader.dll，随软件分发时请保留 THIRD-PARTY.txt。前端资源由 go:embed 嵌入，无需 npm。构建时不包含任何房间私钥。build.cmd 默认生成客户端与加载器，运行 build.cmd all 时额外构建原版服务端。
+Windows x64 安装 Go 1.26.12 后，在项目目录运行 build.cmd。需要联网下载 go.mod / go.sum 中锁定的 Go 模块。结果位于 dist 目录，需一起复制 Duo.exe 和 WebView2Loader.dll，随软件分发时请保留 THIRD-PARTY.txt。前端资源由 go:embed 嵌入，无需 npm。构建时不包含任何房间私钥。build.cmd 默认生成客户端与加载器，运行 build.cmd all 时额外构建服务端并复制管理脚本。
 
 在 Linux 或 macOS 的 Bash 环境可交叉编译。
 

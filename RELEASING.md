@@ -27,6 +27,10 @@ AstraVox 客户端 v1.4.2 起按 GitHub 仓库 ID 1495682863 访问 `https://api
 
 客户端从 release.json 嵌入 client 版本号。每次更新客户端都必须提高该字段，不能高于 version。后续版本应保持 `Duo-Client-vX.Y.Z-Win64.zip` 命名及现有五个文件的名称和目录结构。客户端会校验 GitHub Release 附件的 SHA-256 摘要。仅服务端变更时请保留原客户端版本号，避免触发客户端更新。发布后核对 latest 指向目标正式版。
 
+## 服务端升级兼容性
+
+服务端 v1.3.0 起，upgrade.bat 读取本仓库 releases/latest/download/SHA256SUMS.txt，解析重定向中的正式标签，下载该标签下唯一的 Duo-Server-vX.Y.Z-Win64.zip。更名时需同步检查服务端更新地址。清单保持小写 SHA-256、两个空格、文件名的格式。服务器程序的 version 子命令应输出与包名相同的版本号。压缩包结构变更前要先发布兼容旧文件清单的过渡版本。只升级服务端时保持 client 不变。
+
 ## 创建正式版本
 
 将改动提交并推送到 main，确认该提交的 Actions 检查通过。以下方法任选其一，以将来的 1.2.1 修复版为例，执行时替换为实际版本号。
