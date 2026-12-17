@@ -6,7 +6,7 @@
 
 ### 1. 服务端部署
 打开仓库的 [GitHub Releases](https://github.com/Mortal-Coder/AstraVox/releases)，下载 Duo-Server-{version}-Win64.zip 压缩包。解压后以管理员身份运行install.bat，输入IP，服务启动后会在目录中产生invite.txt文件（需要管理员权限打开），里面的内容就是客户端需要的房间邀请码，请妥善保管。
-后续更新直接运行upgrade.bat即可。
+后续更新先运行stop.bat停止服务，再运行upgrade.bat更新服务，最后start.bat启动服务就完成了。
 
 ### 2. 客户端
 打开仓库的 [GitHub Releases](https://github.com/Mortal-Coder/AstraVox/releases)，下载 Duo-Client-{version}-Win64.zip 压缩包。
