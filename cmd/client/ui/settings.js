@@ -26,7 +26,7 @@ function updateInfo(){
  $('modeInfo').textContent={
   check:'发现新版本时，主窗口的「设置」会显示「有更新」。由你选择升级时间。',
   auto:'启动后若发现新版，会自动下载并重启。自动入房、通话或测试麦克风时仅提醒。',
-  manual:'启动时不访问 GitHub。可随时点击「检查更新」。'
+  manual:'启动时不访问更新源。可随时点击「检查更新」。'
  }[p.updateMode];
 }
 $('check').onclick=()=>bus.postMessage({type:'checkUpdate'});
@@ -35,15 +35,28 @@ function paintUpdate(m){
  const label={checking:'检查中',preparing:'准备中',downloading:'正在下载',verifying:'校验中',installing:'正在安装'}[m.phase];
  const pending=!!label;
  $('transfer').hidden=!pending||m.phase==='checking';
- if(m.total){
+ const known=Number.isSafeInteger(m.total)&&m.total>0;
+ if(m.phase==='downloading'){
+   if(known){
+     $('downloadBar').value=m.percent;
+     $('downloadSize').textContent=(m.received/1048576).toFixed(2)+' / '+(m.total/1048576).toFixed(2)+' MiB';
+     $('downloadPercent').textContent=m.percent+'%';
+   }else{
+     $('downloadBar').removeAttribute('value');
+     $('downloadSize').textContent=formatBytes(m.received);
+     $('downloadPercent').textContent='';
+   }
+   $('downloadSpeed').textContent=m.speedKnown?formatRate(m.speed):'';
+ }else if(known){
    $('downloadBar').value=m.percent;
-   const mb=bytes=>(bytes/1048576).toFixed(2);
-   $('downloadSize').textContent=mb(m.received)+' / '+mb(m.total)+' MiB';
+   $('downloadSize').textContent=(m.received/1048576).toFixed(2)+' / '+(m.total/1048576).toFixed(2)+' MiB';
    $('downloadPercent').textContent=m.percent+'%';
+   $('downloadSpeed').textContent='';
  }else{
    $('downloadBar').removeAttribute('value');
    $('downloadSize').textContent='';
    $('downloadPercent').textContent='';
+   $('downloadSpeed').textContent='';
  }
  const blocked=m.busy&&m.version&&!pending;
  $('updateTab').classList.toggle('hasUpdate',!!m.version);

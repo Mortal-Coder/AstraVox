@@ -1,4 +1,4 @@
-# 星语 1.4.0 · Windows 云服务器
+# 星语 1.4.1 · Windows 云服务器
 
 只需在云服务器部署一次。目标环境为 Windows Server 2016 或更新版本的 x64 系统，有可达的公网 IPv4，允许 TCP、UDP 使用同一外部端口。程序无需安装 Go、Node、Java、数据库或音频设备。1 核、1 Mbps 可以先试用，1 GB 总内存要看现有 Windows 的实际余量。桌面体验版建议至少 2 GB，系统若持续换页，优先加内存。
 
@@ -51,9 +51,9 @@ New-NetFirewallRule -Name DuoVoiceUDP -DisplayName "Duo Voice UDP" -Program $exe
 | upgrade.bat | 发现新版时自动下载、校验、备份、替换，恢复升级前的启停状态。 |
 
 - 正常运行无需登录。服务使用 LocalService 及服务专属 SID。安装时会把 DuoServer.exe、server.json、invite.txt、server.log 的文件权限设为系统和管理员完全控制，服务可读取并执行程序、读取配置、写入邀请码和日志。卸载后保留这些文件权限。异常崩溃时前两次分别在 5 秒和 30 秒后尝试重启，正常手动停止不会触发恢复。
-- 停止、重启、卸载和实际升级会中断通话。升级检查读取 GitHub 最新正式版的 SHA256SUMS.txt，按照服务端压缩包文件名判断版本，独立于客户端和总发布号。只检查、无更新或下载校验失败均不会停服。
+- 停止、重启、卸载和实际升级会中断通话。升级检查和安装包下载优先使用 Gitee 镜像 `wq333/AstraVox` 的最新正式版及其 `SHA256SUMS.txt`；Gitee 请求失败、内容无效、包不完整或摘要不符时，才改用 GitHub `Mortal-Coder/AstraVox`。按照服务端压缩包文件名判断版本，独立于客户端和总发布号。Gitee 的有效回答不会触发 GitHub 查询；只检查、无更新或下载校验失败均不会停服。
 - 更新前会核对压缩包 SHA-256、限定文件清单及程序版本，旧文件保存在同级 backup-v 开头的目录中。替换或启动失败会尝试还原旧程序。若回退失败，先确认已停服，再用备份恢复原目录，保留原 server.json，最后以管理员身份运行 install.bat。升级不会备份房间密钥，请另做私密备份。
-- 服务器没有外网或 GitHub 无法访问时，可在其他电脑下载完整服务端包。运行 stop.bat，备份原目录，覆盖包内文件并保留 server.json，再运行 install.bat。不要同时手动启动控制台。换路径前先从旧路径运行 uninstall.bat。
+- 服务器没有外网或 Gitee、GitHub 都无法访问时，可在其他电脑从任一官方发布页下载完整服务端包。运行 stop.bat，备份原目录，覆盖包内文件并保留 server.json，再运行 install.bat。不要同时手动启动控制台。换路径前先从旧路径运行 uninstall.bat。
 - 控制台模式仍可用于排障。先停止服务，再在管理员命令行运行 `.\DuoServer.exe -stats`，每 5 秒显示 UDP 流量。关闭控制台后运行 start.bat。
 - 公网 IP 变更时先停服，修改 server.json 的 IP 并运行 install.bat，再重新私发 invite.txt。修改 Port 后同步调整 TCP、UDP 规则和映射。邀请码泄露或证书过期时先停服，将旧 server.json 移到私密备份目录，运行 install.bat 重新生成凭证。仅删除 invite.txt 无法吊销旧凭证。
 - 完全停用时先卸载服务，再手动删除旧计划任务和入站规则。使用前述命令创建的本地规则可通过 `Remove-NetFirewallRule -Name DuoVoiceTCP` 和 `Remove-NetFirewallRule -Name DuoVoiceUDP` 删除。

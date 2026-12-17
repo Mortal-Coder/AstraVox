@@ -17,3 +17,17 @@ function keyLabel(v){
   return 'Ctrl + '+(v[0]==='A'?'Alt':'Shift')+' + '+v[1];
 }
 function busFor(id){return new BroadcastChannel('duo12-'+id)}
+function formatBytes(bytes){
+  bytes=Math.max(0,Number(bytes)||0);
+  if(bytes<1024)return Math.round(bytes)+' B';
+  if(bytes<1048576)return (bytes/1024).toFixed(bytes<10240?1:0)+' KiB';
+  return (bytes/1048576).toFixed(bytes<10485760?2:1)+' MiB';
+}
+function formatRate(bytes){
+  if(!Number.isFinite(bytes)||bytes<0)return '';
+  const units=['B/s','KiB/s','MiB/s','GiB/s'];
+  let value=bytes,i=0;
+  while(value>=1024&&i<units.length-1){value/=1024;i++}
+  const digits=i===0?0:value<10?2:value<100?1:0;
+  return value.toFixed(digits)+' '+units[i];
+}

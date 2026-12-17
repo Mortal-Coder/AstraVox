@@ -81,11 +81,263 @@ func TestReleaseSource(t *testing.T) {
 			t.Fatal(tt)
 		}
 	}
+	giteeSrc := httptest.NewRequest("GET", giteeDownloadBase+"v1.6.0/Duo-Client-v1.6.0-Win64.zip", nil)
+	giteeAttach := httptest.NewRequest("GET", "https://gitee.com/wq333/AstraVox/attach_files/4193652/download/Duo-Client-v1.6.0-Win64.zip", nil)
+	giteeCDN := httptest.NewRequest("GET", "https://foruda.gitee.com/attach_file/1797477474879992679/duo-client-v1.6.0-win64.zip?token=temporary", nil)
+	if updateHTTP.CheckRedirect(giteeAttach, []*http.Request{giteeSrc}) != nil {
+		t.Fatal("official Gitee attachment hop rejected")
+	}
+	if updateHTTP.CheckRedirect(giteeCDN, []*http.Request{giteeSrc, giteeAttach}) != nil {
+		t.Fatal("official Gitee CDN hop rejected")
+	}
+	for _, tt := range []struct {
+		dest string
+		via  []*http.Request
+	}{
+		{"https://gitee.com.evil.example/wq333/AstraVox/attach_files/1/download/Duo-Client-v1.6.0-Win64.zip", []*http.Request{giteeSrc}},
+		{"https://foruda.gitee.com/attach_file/1/other.zip", []*http.Request{giteeSrc, giteeAttach}},
+		{"http://foruda.gitee.com/attach_file/1/duo-client-v1.6.0-win64.zip", []*http.Request{giteeSrc, giteeAttach}},
+		{"https://foruda.gitee.com/attach_file/1/duo-client-v1.6.0-win64.zip", []*http.Request{giteeSrc}},
+		{"https://foruda.gitee.com/attach_file/1/duo-client-v1.6.0-win64.zip", []*http.Request{giteeSrc, giteeAttach, giteeAttach}},
+		{"https://foruda.gitee.com/attach_file/1/duo-client-v1.6.0-win64.zip", []*http.Request{httptest.NewRequest("GET", releasesAPI+"/assets/123", nil), giteeAttach}},
+	} {
+		if updateHTTP.CheckRedirect(httptest.NewRequest("GET", tt.dest, nil), tt.via) == nil {
+			t.Fatal("accepted invalid redirect", tt.dest)
+		}
+	}
 }
 
 type transportFunc func(*http.Request) (*http.Response, error)
 
 func (f transportFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func testResponse(req *http.Request, body []byte, length int64) *http.Response {
+	return &http.Response{
+		StatusCode: 200, Request: req, Header: make(http.Header), ContentLength: length,
+		Body: io.NopCloser(bytes.NewReader(body)),
+	}
+}
+
+func giteeFixture(next, name string) []byte {
+	api, _ := json.Marshal(map[string]any{
+		"tag_name": "v" + next, "prerelease": false,
+		"assets": []map[string]string{{"name": name}, {"name": "SHA256SUMS.txt"}},
+	})
+	return api
+}
+
+func TestGiteeUpdateWithoutGitHub(t *testing.T) {
+	data, hash := testArchive([]byte("MZgitee"), "")
+	const next = "999.0.0"
+	name := "Duo-Client-v" + next + "-Win64.zip"
+	manifest := []byte(hash + "  " + name + "\n")
+	api := giteeFixture(next, name)
+	base := "https://gitee.com/wq333/AstraVox/releases/download/v" + next + "/"
+	urls := []string{}
+	u := updater{client: &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+		urls = append(urls, req.URL.String())
+		switch req.URL.String() {
+		case giteeLatestURL:
+			return testResponse(req, api, int64(len(api))), nil
+		case base + "SHA256SUMS.txt":
+			return testResponse(req, manifest, int64(len(manifest))), nil
+		case base + name:
+			// A chunked response has no display total. Only bytes and the hash
+			// decide whether the package is accepted.
+			return testResponse(req, data, -1), nil
+		}
+		t.Fatalf("unexpected request %s", req.URL)
+		return nil, nil
+	})}}
+	if err := u.run(context.Background(), "/updates/check", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if u.next.version != next || u.next.name != name || u.next.digest != hash || u.next.size != 0 {
+		t.Fatalf("bad Gitee candidate: %+v", u.next)
+	}
+	var events []updateResult
+	if err := u.run(context.Background(), "/updates/download", next, func(phase string, received, total int64) {
+		events = append(events, updateResult{Phase: phase, Received: received, Total: total})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(events) < 3 || events[0].Phase != "preparing" || events[1] != (updateResult{Phase: "downloading"}) {
+		t.Fatalf("missing indeterminate start: %+v", events)
+	}
+	last := events[len(events)-1]
+	if last != (updateResult{Phase: "verifying", Received: int64(len(data)), Total: int64(len(data))}) {
+		t.Fatalf("bad verified progress: %+v", last)
+	}
+	installed := 0
+	u.install = func(b []byte, digest string) error {
+		installed++
+		if !bytes.Equal(b, data) || digest != hash {
+			t.Fatal("installed a different package")
+		}
+		return nil
+	}
+	if err := u.run(context.Background(), "/updates/install", next, nil); err != nil || installed != 1 {
+		t.Fatal(err, installed)
+	}
+	for _, address := range urls {
+		if !strings.HasPrefix(address, "https://gitee.com/") {
+			t.Fatalf("GitHub contacted after a valid Gitee result: %s", address)
+		}
+	}
+}
+
+func TestGiteeDownloadFallsBackToGitHub(t *testing.T) {
+	data, hash := testArchive([]byte("MZgithub"), "")
+	const next = "999.0.0"
+	name := "Duo-Client-v" + next + "-Win64.zip"
+	manifest := []byte(hash + "  " + name + "\n")
+	api := giteeFixture(next, name)
+	base := "https://gitee.com/wq333/AstraVox/releases/download/v" + next + "/"
+	broken := append([]byte(nil), data...)
+	broken[len(broken)/2] ^= 1
+	r := release{Tag: "v" + next, Assets: []asset{{ID: 456, Name: name, Digest: "sha256:" + hash, Size: int64(len(data))}}}
+	githubJSON, _ := json.Marshal(r)
+	urls := []string{}
+	u := updater{client: &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+		urls = append(urls, req.URL.String())
+		switch req.URL.String() {
+		case giteeLatestURL:
+			return testResponse(req, api, int64(len(api))), nil
+		case base + "SHA256SUMS.txt":
+			return testResponse(req, manifest, int64(len(manifest))), nil
+		case base + name:
+			return testResponse(req, broken, int64(len(broken))), nil
+		case latestURL:
+			return testResponse(req, githubJSON, int64(len(githubJSON))), nil
+		case releasesAPI + "/assets/456":
+			return testResponse(req, data, int64(len(data))), nil
+		}
+		t.Fatalf("unexpected request %s", req.URL)
+		return nil, nil
+	})}}
+	if err := u.run(context.Background(), "/updates/check", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	var events []updateResult
+	if err := u.run(context.Background(), "/updates/download", next, func(phase string, received, total int64) {
+		events = append(events, updateResult{Phase: phase, Received: received, Total: total})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(u.archive, data) {
+		t.Fatal("kept the failed Gitee bytes")
+	}
+	// The corrupted Gitee attempt reports its bytes, then the GitHub attempt
+	// explicitly restarts at zero after a preparing event.
+	reset := -1
+	for i := 1; i < len(events); i++ {
+		if events[i-1].Phase == "downloading" && events[i-1].Received == int64(len(broken)) &&
+			events[i].Phase == "preparing" {
+			reset = i
+		}
+	}
+	if reset < 0 || reset+1 >= len(events) || events[reset+1] != (updateResult{Phase: "downloading", Total: int64(len(data))}) {
+		t.Fatalf("fallback did not reset progress: %+v", events)
+	}
+	giteeArchive, githubMetadata := -1, -1
+	for i, address := range urls {
+		if address == base+name {
+			giteeArchive = i
+		}
+		if address == latestURL {
+			githubMetadata = i
+		}
+	}
+	if giteeArchive < 0 || githubMetadata < 0 || giteeArchive > githubMetadata {
+		t.Fatalf("wrong source order: %v", urls)
+	}
+	installed := 0
+	u.install = func(b []byte, digest string) error {
+		installed++
+		if !bytes.Equal(b, data) || digest != hash {
+			t.Fatal("installed a different package")
+		}
+		return nil
+	}
+	if err := u.run(context.Background(), "/updates/install", next, nil); err != nil || installed != 1 {
+		t.Fatal(err, installed)
+	}
+}
+
+func TestFallbackCannotReplaceSelectedPackage(t *testing.T) {
+	data, hash := testArchive([]byte("MZselected"), "")
+	const next = "999.0.0"
+	name := "Duo-Client-v" + next + "-Win64.zip"
+	manifest := []byte(hash + "  " + name + "\n")
+	api := giteeFixture(next, name)
+	base := "https://gitee.com/wq333/AstraVox/releases/download/v" + next + "/"
+	giteeDown := false
+	r := release{Tag: "v" + next, Assets: []asset{{
+		ID: 456, Name: name, Digest: "sha256:" + strings.Repeat("a", 64), Size: int64(len(data)),
+	}}}
+	githubJSON, _ := json.Marshal(r)
+	u := updater{client: &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+		switch req.URL.String() {
+		case giteeLatestURL:
+			if giteeDown {
+				return nil, errors.New("Gitee unavailable")
+			}
+			return testResponse(req, api, int64(len(api))), nil
+		case base + "SHA256SUMS.txt":
+			return testResponse(req, manifest, int64(len(manifest))), nil
+		case latestURL:
+			return testResponse(req, githubJSON, int64(len(githubJSON))), nil
+		}
+		t.Fatalf("unexpected request %s", req.URL)
+		return nil, nil
+	})}}
+	if err := u.run(context.Background(), "/updates/check", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	giteeDown = true
+	if err := u.run(context.Background(), "/updates/download", next, nil); !errors.Is(err, errReleaseChanged) {
+		t.Fatalf("got %v, want release conflict", err)
+	}
+	if len(u.archive) != 0 {
+		t.Fatal("cached a package with a different digest")
+	}
+	installed := false
+	u.install = func([]byte, string) error { installed = true; return nil }
+	if err := u.run(context.Background(), "/updates/install", next, nil); err == nil || installed {
+		t.Fatal("installed after source conflict")
+	}
+}
+
+func TestGiteeInvalidManifestFallsBackToGitHub(t *testing.T) {
+	const next = "999.0.0"
+	name := "Duo-Client-v" + next + "-Win64.zip"
+	hash := strings.Repeat("c", 64)
+	api := giteeFixture(next, name)
+	base := "https://gitee.com/wq333/AstraVox/releases/download/v" + next + "/"
+	duplicate := []byte(hash + "  " + name + "\n" + hash + "  " + name + "\n")
+	r := release{Tag: "v" + next, Assets: []asset{{ID: 456, Name: name, Digest: "sha256:" + hash, Size: 42}}}
+	githubJSON, _ := json.Marshal(r)
+	urls := []string{}
+	c, err := latestClient(context.Background(), &http.Client{Transport: transportFunc(func(req *http.Request) (*http.Response, error) {
+		urls = append(urls, req.URL.String())
+		switch req.URL.String() {
+		case giteeLatestURL:
+			return testResponse(req, api, int64(len(api))), nil
+		case base + "SHA256SUMS.txt":
+			return testResponse(req, duplicate, int64(len(duplicate))), nil
+		case latestURL:
+			return testResponse(req, githubJSON, int64(len(githubJSON))), nil
+		}
+		t.Fatalf("unexpected request %s", req.URL)
+		return nil, nil
+	})})
+	if err != nil || c.version != next || c.digest != hash || c.size != 42 {
+		t.Fatal(c, err)
+	}
+	if len(urls) != 3 || urls[2] != latestURL {
+		t.Fatalf("invalid Gitee manifest did not fall back: %v", urls)
+	}
+}
 
 func TestUpdateBridge(t *testing.T) {
 	data, hash := testArchive([]byte("MZtest"), "")
@@ -97,13 +349,15 @@ func TestUpdateBridge(t *testing.T) {
 			t.Fatal("leaked local token")
 		}
 		var b []byte
-		switch req.URL.String() {
-		case "https://api.github.com/repositories/1495682863/releases/latest":
+		switch {
+		case strings.HasPrefix(req.URL.String(), "https://gitee.com/"):
+			return nil, errors.New("Gitee unavailable in this fixture")
+		case req.URL.String() == "https://api.github.com/repositories/1495682863/releases/latest":
 			if req.Header.Get("Accept") != "application/vnd.github+json" {
 				t.Fatal("missing metadata header")
 			}
 			b, _ = json.Marshal(r)
-		case "https://api.github.com/repositories/1495682863/releases/assets/456":
+		case strings.HasPrefix(req.URL.String(), releasesAPI+"/assets/"):
 			if req.Header.Get("Accept") != "application/octet-stream" {
 				t.Fatal("missing asset header")
 			}
@@ -158,7 +412,8 @@ func TestUpdateBridge(t *testing.T) {
 	}
 	dec := json.NewDecoder(stream.Body)
 	for _, want := range []updateResult{
-		{Phase: "preparing", Total: a.Size},
+		{Phase: "preparing"},
+		{Phase: "preparing"},
 		{Phase: "downloading", Total: a.Size},
 		{Phase: "downloading", Received: 100, Total: a.Size},
 		{Phase: "downloading", Received: a.Size, Total: a.Size},
@@ -174,8 +429,8 @@ func TestUpdateBridge(t *testing.T) {
 		t.Fatal("expected exactly one install")
 	}
 	r.Assets[0].ID++
-	if run("download") == nil {
-		t.Fatal("accepted a different asset ID")
+	if run("download") != nil {
+		t.Fatal("asset locator change rejected the same package")
 	}
 	r.Assets[0].ID--
 	r.Assets[0].Size++

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -18,22 +19,64 @@ import (
 	"time"
 
 	"duo"
+	releaseinfo "duo/internal/release"
 )
 
 // Pin the repository identity so renaming the project cannot change the update source.
 const releasesAPI = "https://api.github.com/repositories/1495682863/releases"
 const latestURL = releasesAPI + "/latest"
+const giteeRepo = "wq333/AstraVox"
+const giteeLatestURL = "https://gitee.com/api/v5/repos/" + giteeRepo + "/releases/latest"
+const giteeDownloadBase = "https://gitee.com/" + giteeRepo + "/releases/download/"
 const maxPackage = 32 << 20
+const maxManifest = 16384
+const maxMetadata = 2 << 20
 
 var clientVersion = duo.ClientVersion()
-var semver = regexp.MustCompile(`^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$`)
 var invalidRelease = errors.New("发布包校验失败，请稍后重新检查或手动下载")
-var updateHTTP = &http.Client{CheckRedirect: func(r *http.Request, via []*http.Request) error {
-	u := r.URL
-	if len(via) == 0 || via[0].URL.String() == latestURL || len(via) > 5 || u.Scheme != "https" || u.User != nil || (u.Host != "release-assets.githubusercontent.com" && u.Host != "objects.githubusercontent.com") {
+var errSourceUnavailable = errors.New("无法从 Gitee 或 GitHub 获取更新，请检查网络后重试")
+var errReleaseChanged = errors.New("最新发布已变更，请重新检查更新")
+var errIntegrity = errors.New("下载内容校验失败")
+
+var (
+	giteeReleasePath = regexp.MustCompile(`^/wq333/AstraVox/releases/download/v` + semverText + `/(Duo-(?:Client|Server)-v` + semverText + `-Win64\.zip|SHA256SUMS\.txt)$`)
+	giteeAttachPath  = regexp.MustCompile(`^/wq333/AstraVox/attach_files/[0-9]+/download/(Duo-(?:Client|Server)-v` + semverText + `-Win64\.zip|SHA256SUMS\.txt)$`)
+	giteeCDNPath     = regexp.MustCompile(`^/attach_file/[0-9]+/(duo-(?:client|server)-v` + semverText + `-win64\.zip|sha256sums\.txt)$`)
+)
+
+const semverText = `(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})\.(?:0|[1-9][0-9]{0,8})`
+
+func validHTTPS(u *url.URL) bool {
+	return u.Scheme == "https" && u.User == nil && u.Host != ""
+}
+
+func allowedRedirect(r *http.Request, via []*http.Request) error {
+	if len(via) == 0 || len(via) > 5 || !validHTTPS(r.URL) {
 		return invalidRelease
 	}
-	return nil
+	first := via[0].URL
+	target := r.URL
+	switch {
+	case first.String() == latestURL:
+		return invalidRelease
+	case strings.HasPrefix(first.String(), releasesAPI+"/assets/"):
+		if target.Host != "release-assets.githubusercontent.com" && target.Host != "objects.githubusercontent.com" {
+			return invalidRelease
+		}
+		return nil
+	case validHTTPS(first) && first.Host == "gitee.com" && giteeReleasePath.MatchString(first.Path):
+		if len(via) == 1 && target.Host == "gitee.com" && giteeAttachPath.MatchString(target.Path) {
+			return nil
+		}
+		if len(via) == 2 && target.Host == "foruda.gitee.com" && giteeCDNPath.MatchString(target.Path) {
+			return nil
+		}
+	}
+	return invalidRelease
+}
+
+var updateHTTP = &http.Client{CheckRedirect: func(r *http.Request, via []*http.Request) error {
+	return allowedRedirect(r, via)
 }}
 
 type asset struct {
@@ -48,28 +91,25 @@ type release struct {
 	Assets            []asset
 }
 type candidate struct {
-	version, tag, url, digest string
-	size                      int64
+	version, tag, name, url, digest string
+	size                            int64
 }
 
 func newer(a, b string) bool {
-	if !semver.MatchString(a) || !semver.MatchString(b) {
-		return false
-	}
-	left, right := strings.Split(a, "."), strings.Split(b, ".")
-	for i := range left {
-		x, _ := strconv.Atoi(left[i])
-		y, _ := strconv.Atoi(right[i])
-		if x != y {
-			return x > y
-		}
-	}
-	return false
+	return releaseinfo.Newer(a, b)
+}
+
+func (c candidate) packageID() releaseinfo.Package {
+	return releaseinfo.Package{Kind: releaseinfo.Client, Version: c.version, Name: c.name, Digest: c.digest}
+}
+
+func sameClient(a, b candidate) bool {
+	return releaseinfo.Same(a.packageID(), b.packageID())
 }
 
 func selectClient(r release) (candidate, error) {
 	tag, ok := strings.CutPrefix(r.Tag, "v")
-	if !ok || r.Draft || r.Prerelease || !semver.MatchString(tag) {
+	if !ok || r.Draft || r.Prerelease || !releaseinfo.ValidVersion(tag) {
 		return candidate{}, invalidRelease
 	}
 	var c candidate
@@ -83,7 +123,7 @@ func selectClient(r release) (candidate, error) {
 			continue
 		}
 		// A server-only release can retain the previous client asset.
-		if a.ID <= 0 || c.version != "" || !semver.MatchString(v) || newer(v, tag) {
+		if a.ID <= 0 || c.version != "" || !releaseinfo.ValidVersion(v) || newer(v, tag) {
 			return candidate{}, invalidRelease
 		}
 		digest, ok := strings.CutPrefix(a.Digest, "sha256:")
@@ -92,7 +132,7 @@ func selectClient(r release) (candidate, error) {
 			return candidate{}, invalidRelease
 		}
 		c = candidate{
-			version: v, tag: r.Tag, digest: digest, size: a.Size,
+			version: v, tag: r.Tag, name: a.Name, digest: digest, size: a.Size,
 			url: releasesAPI + "/assets/" + strconv.FormatInt(a.ID, 10),
 		}
 	}
@@ -104,46 +144,169 @@ func selectClient(r release) (candidate, error) {
 
 type reportProgress func(phase string, received, total int64)
 
-func getReleaseData(ctx context.Context, client *http.Client, url string, limit int64, report reportProgress) ([]byte, error) {
-	req, err := http.NewRequestWithContext(ctx, "GET", url, nil)
+const checkAttemptTimeout = 20 * time.Second
+const downloadAttemptTimeout = 120 * time.Second
+
+func fetchBytes(ctx context.Context, client *http.Client, address, accept string, limit int64) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", address, nil)
 	if err != nil {
-		return nil, invalidRelease
+		return nil, err
 	}
 	req.Header.Set("User-Agent", "AstraVox/"+clientVersion)
-	if url == latestURL {
-		req.Header.Set("Accept", "application/vnd.github+json")
-	} else {
-		req.Header.Set("Accept", "application/octet-stream")
+	if accept != "" {
+		req.Header.Set("Accept", accept)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, errors.New("无法连接 GitHub，请检查网络后重试")
+		return nil, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode == 403 || resp.StatusCode == 429 {
-		return nil, errors.New("GitHub 暂时限制请求，请稍后重试")
-	}
 	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("GitHub 返回 %d，请稍后重试", resp.StatusCode)
+		return nil, fmt.Errorf("更新服务返回 %d", resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
+	if err != nil || len(b) == 0 || int64(len(b)) > limit {
+		return nil, errors.New("更新响应不完整或过大")
+	}
+	return b, nil
+}
+
+func giteeDownloadURL(tag, name string) string {
+	return giteeDownloadBase + tag + "/" + name
+}
+
+func giteeClient(ctx context.Context, client *http.Client) (candidate, error) {
+	data, err := fetchBytes(ctx, client, giteeLatestURL, "application/json", maxMetadata)
+	if err != nil {
+		return candidate{}, err
+	}
+	var r struct {
+		Tag        string `json:"tag_name"`
+		Prerelease bool   `json:"prerelease"`
+		Assets     []struct {
+			Name string `json:"name"`
+		} `json:"assets"`
+	}
+	if json.Unmarshal(data, &r) != nil || r.Prerelease {
+		return candidate{}, invalidRelease
+	}
+	tagVersion, ok := strings.CutPrefix(r.Tag, "v")
+	if !ok || !releaseinfo.ValidVersion(tagVersion) {
+		return candidate{}, invalidRelease
+	}
+	var name, version string
+	for _, a := range r.Assets {
+		kind, v, ok := releaseinfo.ParsePackageName(a.Name)
+		if !ok || kind != releaseinfo.Client {
+			continue
+		}
+		if name != "" || newer(v, tagVersion) {
+			return candidate{}, invalidRelease
+		}
+		name, version = a.Name, v
+	}
+	if name == "" {
+		return candidate{}, invalidRelease
+	}
+	// Gitee metadata does not expose a digest or size. The checksum manifest
+	// beside the archive is this source's integrity record; size is a display
+	// hint learned from the archive response.
+	manifest, err := fetchBytes(ctx, client, giteeDownloadURL(r.Tag, "SHA256SUMS.txt"), "", maxManifest)
+	if err != nil {
+		return candidate{}, err
+	}
+	packages, err := releaseinfo.ParseChecksums(manifest)
+	if err != nil {
+		return candidate{}, err
+	}
+	pkg, err := releaseinfo.Select(packages, releaseinfo.Client)
+	if err != nil || pkg.Name != name || pkg.Version != version {
+		return candidate{}, invalidRelease
+	}
+	return candidate{
+		version: pkg.Version, tag: r.Tag, name: pkg.Name, digest: pkg.Digest,
+		url: giteeDownloadURL(r.Tag, pkg.Name),
+	}, nil
+}
+
+func githubClient(ctx context.Context, client *http.Client) (candidate, error) {
+	data, err := fetchBytes(ctx, client, latestURL, "application/vnd.github+json", maxMetadata)
+	if err != nil {
+		return candidate{}, err
+	}
+	var r release
+	if json.Unmarshal(data, &r) != nil {
+		return candidate{}, invalidRelease
+	}
+	return selectClient(r)
+}
+
+// latestClient treats a valid answer from either source as final. GitHub is
+// only contacted when Gitee fails to provide a complete, valid release.
+func latestClient(ctx context.Context, client *http.Client) (candidate, error) {
+	for _, resolve := range []func(context.Context, *http.Client) (candidate, error){giteeClient, githubClient} {
+		if ctx.Err() != nil {
+			return candidate{}, errSourceUnavailable
+		}
+		attempt, cancel := context.WithTimeout(ctx, checkAttemptTimeout)
+		c, err := resolve(attempt, client)
+		cancel()
+		if err == nil {
+			return c, nil
+		}
+	}
+	return candidate{}, errSourceUnavailable
+}
+
+func downloadArchive(ctx context.Context, client *http.Client, c candidate, report reportProgress) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, "GET", c.url, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "AstraVox/"+clientVersion)
+	req.Header.Set("Accept", "application/octet-stream")
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, fmt.Errorf("更新服务返回 %d", resp.StatusCode)
+	}
+	limit := int64(maxPackage)
+	if c.size > 0 {
+		limit = c.size
+	}
+	if resp.ContentLength > maxPackage || c.size > 0 && resp.ContentLength > 0 && resp.ContentLength != c.size {
+		return nil, errIntegrity
+	}
+	total := c.size
+	if total == 0 && resp.ContentLength > 0 {
+		total = resp.ContentLength
 	}
 	var data bytes.Buffer
 	var dest io.Writer = &data
 	if report != nil {
-		// The expected size comes from the selected release, even for chunked HTTP.
+		// A release-provided size or Content-Length is only a display total.
+		// Integrity comes from the byte limit, exact length when known and hash.
 		var last time.Time
-		report("downloading", 0, limit)
+		report("downloading", 0, total)
 		dest = io.MultiWriter(&data, progressWriter(func() {
 			received := int64(data.Len())
 			if received <= limit && (received == limit || time.Since(last) >= 80*time.Millisecond) {
-				report("downloading", received, limit)
+				report("downloading", received, total)
 				last = time.Now()
 			}
 		}))
 	}
 	_, err = io.Copy(dest, io.LimitReader(resp.Body, limit+1))
 	b := data.Bytes()
-	if err != nil || int64(len(b)) > limit {
-		return nil, errors.New("下载不完整或文件过大，请重试")
+	if err != nil || len(b) == 0 || int64(len(b)) > limit || c.size > 0 && int64(len(b)) != c.size {
+		return nil, errors.New("下载不完整或文件过大")
+	}
+	sum := sha256.Sum256(b)
+	if hex.EncodeToString(sum[:]) != c.digest {
+		return nil, errIntegrity
 	}
 	return b, nil
 }
@@ -153,18 +316,46 @@ type progressWriter func()
 
 func (tick progressWriter) Write(b []byte) (int, error) { tick(); return len(b), nil }
 
-func latestClient(ctx context.Context, client *http.Client) (candidate, error) {
-	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	data, err := getReleaseData(ctx, client, latestURL, 2<<20, nil)
-	if err != nil {
-		return candidate{}, err
+// downloadClient pins the package chosen by check. Each source resolves its
+// own download and checksum. A source that no longer carries exactly that
+// package cannot be mixed with another source's metadata or bytes.
+func downloadClient(ctx context.Context, client *http.Client, selected candidate, report reportProgress) ([]byte, error) {
+	conflict, badDigest := false, false
+	for _, resolve := range []func(context.Context, *http.Client) (candidate, error){giteeClient, githubClient} {
+		if ctx.Err() != nil {
+			return nil, errSourceUnavailable
+		}
+		if report != nil {
+			report("preparing", 0, 0)
+		}
+		attempt, cancel := context.WithTimeout(ctx, downloadAttemptTimeout)
+		c, err := resolve(attempt, client)
+		if err == nil && newer(c.version, selected.version) {
+			cancel()
+			return nil, errReleaseChanged
+		}
+		if err == nil && !sameClient(c, selected) {
+			conflict = true
+			err = errReleaseChanged
+		}
+		if err == nil {
+			var b []byte
+			b, err = downloadArchive(attempt, client, c, report)
+			if err == nil {
+				cancel()
+				return b, nil
+			}
+			badDigest = badDigest || errors.Is(err, errIntegrity)
+		}
+		cancel()
 	}
-	var r release
-	if json.Unmarshal(data, &r) != nil {
-		return candidate{}, invalidRelease
+	if conflict {
+		return nil, errReleaseChanged
 	}
-	return selectClient(r)
+	if badDigest {
+		return nil, invalidRelease
+	}
+	return nil, errSourceUnavailable
 }
 
 var clientFiles = []string{"README.txt", "THIRD-PARTY.txt", "SHA256SUMS.txt", "WebView2Loader.dll", "Duo.exe"}
@@ -285,29 +476,15 @@ func (u *updater) run(ctx context.Context, path, version string, report reportPr
 	switch path {
 	case "/updates/download":
 		u.archive = nil
-		if report != nil {
-			report("preparing", 0, u.next.size)
-		}
-		c, err := latestClient(ctx, u.client)
+		b, err := downloadClient(ctx, u.client, u.next, report)
 		if err != nil {
 			return err
 		}
-		if c != u.next {
-			return errors.New("最新发布已变更，请重新检查更新")
-		}
-		ctx, cancel := context.WithTimeout(ctx, 120*time.Second)
-		defer cancel()
-		b, err := getReleaseData(ctx, u.client, c.url, c.size, report)
-		if err != nil {
-			return err
-		}
-		if int64(len(b)) != c.size {
-			return invalidRelease
-		}
+		size := int64(len(b))
 		if report != nil {
-			report("verifying", c.size, c.size)
+			report("verifying", size, size)
 		}
-		if _, err = unpackClient(b, c.digest); err != nil {
+		if _, err = unpackClient(b, u.next.digest); err != nil {
 			return err
 		}
 		u.archive = b

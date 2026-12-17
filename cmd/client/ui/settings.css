@@ -44,6 +44,7 @@ footer{position:static;margin-top:auto;justify-content:space-between;font-size:1
 .day:after{border-color:#8078ce;border-top-color:transparent}
 #transfer{margin:10px 0 16px}
 #transfer div{display:flex;justify-content:space-between;font-size:12px;margin-top:7px;font-variant-numeric:tabular-nums;color:var(--muted)}
+#downloadSpeed{flex:1;text-align:center;white-space:nowrap}
 #downloadPercent{color:var(--mint)}
 .releaseCard:has(#transfer:not([hidden])) #updateStatus{min-height:0}
 #updates .fx{gap:2px}

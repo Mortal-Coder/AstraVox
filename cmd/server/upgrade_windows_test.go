@@ -4,12 +4,14 @@ import (
 	"archive/zip"
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"duo"
@@ -20,6 +22,9 @@ import (
 type fixtureRelease struct{ zip []byte }
 
 func (f fixtureRelease) RoundTrip(r *http.Request) (*http.Response, error) {
+	if strings.HasPrefix(r.URL.String(), "https://gitee.com/") {
+		return nil, errors.New("Gitee unavailable in the lifecycle fixture")
+	}
 	resp := &http.Response{Request: r, Header: make(http.Header), StatusCode: 200}
 	base := releaseBase + "download/v1.5.1/"
 	name := "Duo-Server-v" + duo.ServerVersion() + "-Win64.zip"

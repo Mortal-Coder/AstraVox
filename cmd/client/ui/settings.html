@@ -74,10 +74,10 @@
 <h1>版本更新</h1>
 <div class="releaseCard">
 <div class="line"><b>星语 AstraVox</b><span id="current"></span></div>
-<p id="updateStatus" role="status" aria-live="polite">从 GitHub 获取最新正式版</p>
+<p id="updateStatus" role="status" aria-live="polite">优先从 Gitee 获取最新正式版，失败时使用 GitHub</p>
 <div id="transfer" hidden>
 <progress id="downloadBar" aria-label="下载进度" max="100"></progress>
-<div><span id="downloadSize"></span><strong id="downloadPercent"></strong></div>
+<div><span id="downloadSize"></span><span id="downloadSpeed" aria-label="下载速度"></span><strong id="downloadPercent"></strong></div>
 </div>
 <div class="updateActions">
 <button id="upgrade" hidden>更新并重启</button>
@@ -89,7 +89,7 @@
 <option value="manual">不检查，仅手动</option>
 </select></label>
 <p id="modeInfo"></p>
-<div class="fx"><b>更新来源</b><p>GitHub Releases · Mortal-Coder/AstraVox</p>
+<div class="fx"><b>更新来源</b><p>优先 Gitee Releases · wq333/AstraVox<br>失败时使用 GitHub Releases · Mortal-Coder/AstraVox</p>
 <p>仅升级 Windows 客户端。下载后自动校验 SHA-256，保留本机设置和已保存的邀请码。</p></div>
 </div>
 <footer><span id="saved" role="status">更改自动保存</span><button id="done">完成</button></footer>
