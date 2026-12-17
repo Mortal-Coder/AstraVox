@@ -1,6 +1,6 @@
 # 维护 GitHub Releases 与 Gitee 镜像
 
-`main` 用于日常提交。提交到主分支、向主分支发起 PR 或留空标签手动运行工作流只做检查。可通过 Git 标签或 GitHub 网页创建 Release。客户端默认启动时检查并提醒，也可选择空闲时自动升级。
+`main` 用于日常提交。推送到主分支或向主分支发起 PR 时，只有 `release.json` 有变化才运行工作流；PR 只做检查，推送到主分支且检查通过后自动发布 `release.json` 中 `version` 对应的正式版。发布不依赖手工创建或推送 Git 标签。客户端默认启动时检查并提醒，也可选择空闲时自动升级。
 
 ## 准备版本
 
@@ -33,23 +33,22 @@ AstraVox 客户端 v1.6.1 起先读取 Gitee `wq333/AstraVox` 的最新正式版
 
 ## 创建正式版本
 
-将改动提交并推送到 main，确认该提交的 Actions 检查通过。以下方法任选其一，以将来的 1.2.1 修复版为例，执行时替换为实际版本号。
+1. 按「准备版本」修改 `release.json`、发布说明和文档，把改动一起提交到 `main`。`release.json` 的 `version` 是唯一发布版本号；推送包含该文件变化的提交会触发工作流，不需要另外创建或推送 `vX.Y.Z` 标签。以将来的 `1.2.1` 修复版为例，`release.json` 中应写 `"version": "1.2.1"`。
+2. 在 **Actions → Windows build and release** 查看这次提交的运行。检查任务通过后，发布任务读取 `release.json` 的 `version`，按 `v1.2.1` 核对发布说明和打包结果，再以该版本创建 GitHub Release；对应的 Git 标签由 Release 流程创建，不参与触发和版本选择。
+3. 如遇暂时网络故障，可在 **Actions → Windows build and release → Run workflow** 选择 `main` 手动重跑。手动运行同样只读取 `release.json` 的 `version`，不接受另一个版本号。若该版本已经发布，工作流会保留现有 Release 并跳过重复发布；要发布新内容，必须提高 `release.json` 的版本号后再次推送到 `main`。
 
-- 网页发布。在 **Actions → Windows build and release → Run workflow** 选择 main，输入 `v1.2.1` 并运行。工作流会核对版本并在本次运行选定的提交上创建新标签。已存在的标签不能重复创建。
-- 命令行发布。在同一提交上创建标签并推送。
+本地只需提交并推送包含版本变更的 `main`，不要手动创建发布标签：
 
 ```bash
 git status
 git push origin main
-git tag -a v1.2.1 -m "星语 v1.2.1"
-git push origin refs/tags/v1.2.1
 ```
 
-在 **Actions → Windows build and release** 检查标签对应的任务。工作流要求允许 GitHub Actions 运行，发布任务需要仓库内容写入权限。工作流校验标签、更新说明和 DLL，构建两个包并生成 SHA256SUMS.txt。检查 Releases 中的三个附件，在 Windows 下载目录用 PowerShell 计算哈希值，与对应行逐一核对。
+工作流要求允许 GitHub Actions 运行，发布任务需要仓库内容写入权限。工作流校验 `release.json` 版本、更新说明和 DLL，构建两个包并生成 `SHA256SUMS.txt`。检查 Releases 中的三个附件，在 Windows 下载目录用 PowerShell 计算哈希值，与对应行逐一核对。
 
 ```powershell
 Get-FileHash .\\Duo-*.zip -Algorithm SHA256
 Get-Content .\\SHA256SUMS.txt
 ```
 
-遇到暂时网络故障可在 Actions 重跑失败任务。若需要修改已发布代码，请发布新补丁版本，保留旧标签与旧附件供回退。需要恢复客户端时退出程序，再完整解压上一个兼容版本。
+若需要修改已发布代码，请提高 `release.json` 的版本号并发布新补丁版本，保留旧 Release 与旧附件供回退。需要恢复客户端时退出程序，再完整解压上一个兼容版本。
