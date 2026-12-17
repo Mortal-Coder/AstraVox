@@ -18,4 +18,5 @@ jobs:
         gitee_token: ${{secrets.GITEE_TOKEN}}
         github_token: ${{secrets.GITHUB_TOKEN}}
         repo: ${{github.repository}}
+        target_repo: wq333/AstraVox
       run: ./SyncGithubReleaseToGitee.exe
