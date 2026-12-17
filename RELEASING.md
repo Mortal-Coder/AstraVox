@@ -23,7 +23,7 @@ python3 scripts/package.py
 
 ## 在线升级兼容性
 
-AstraVox 客户端 v1.6.2 起先读取 Gitee `wq333/AstraVox` 的最新正式版和 `SHA256SUMS.txt`，再从该版本下载安装包；Gitee 失败时回退 GitHub。旧版客户端仍按 GitHub 仓库 ID 1495682863 访问 `https://api.github.com/repositories/1495682863/releases/latest`。Gitee 与 GitHub 的仓库地址、附件名和同步工作流必须保持一致。仓库更名时请同步检查设置页及文档中的展示名称和公开链接。继续使用 Duo.exe、DuoServer.exe 及 Duo- 开头的压缩包文件名。
+AstraVox 客户端 v1.6.3 起先读取 Gitee `wq333/AstraVox` 的最新正式版和 `SHA256SUMS.txt`，再从该版本下载安装包；Gitee 失败时回退 GitHub。旧版客户端仍按 GitHub 仓库 ID 1495682863 访问 `https://api.github.com/repositories/1495682863/releases/latest`。Gitee 与 GitHub 的仓库地址、附件名和同步工作流必须保持一致。仓库更名时请同步检查设置页及文档中的展示名称和公开链接。继续使用 Duo.exe、DuoServer.exe 及 Duo- 开头的压缩包文件名。
 
 客户端从 release.json 嵌入 client 版本号。每次更新客户端都必须提高该字段，不能高于 version。后续版本应保持 `Duo-Client-vX.Y.Z-Win64.zip` 命名及现有五个文件的名称和目录结构。客户端会校验所选来源提供的 SHA-256、包大小和压缩包内容；回退时必须仍是检查阶段选中的同一个包。仅服务端变更时请保留原客户端版本号，避免触发客户端更新。发布后核对 GitHub 与 Gitee 的 latest 都指向目标正式版。
 

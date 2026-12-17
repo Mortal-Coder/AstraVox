@@ -1,4 +1,4 @@
-# 星语 AstraVox 1.6.2 ｜ 双人、四人及五人语音 · Windows x64
+# 星语 AstraVox 1.6.3 ｜ 双人、四人及五人语音 · Windows x64
 
 「同频 Duo」现名「星语 AstraVox」，仍使用原来的 Duo.exe、更新通道及本地配置目录。
 
