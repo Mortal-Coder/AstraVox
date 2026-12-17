@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: '留空只检查。正式发布时输入与 release.json 匹配的新标签，例如 v1.2.0'
+        description: 'v1.6.1'
         type: string
         required: false
 
