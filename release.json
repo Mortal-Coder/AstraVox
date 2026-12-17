@@ -1,6 +1,6 @@
 {
-  "version": "1.6.1",
-  "client": "1.6.1",
+  "version": "1.6.2",
+  "client": "1.6.2",
   "server": "1.4.1",
   "loader_sha256": "2f965e10aed3b356a408978a0e6d74eb86e3e722dd008fa9ad39f68884479e85"
 }
