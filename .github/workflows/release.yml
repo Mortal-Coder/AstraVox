@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'v1.6.1'
+        description: 'v1.6.0'
         type: string
         required: false
 
