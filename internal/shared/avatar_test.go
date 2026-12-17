@@ -17,12 +17,12 @@ func TestAvatar(t *testing.T) {
 		}
 		return "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(b.Bytes())
 	}
-	for _, value := range []string{"", "cat0", "cat3", thumb(96)} {
+	for _, value := range []string{"", "cat0", "cat3", "cat4", thumb(96)} {
 		if !ValidAvatar(value) {
 			t.Fatal("rejected thumbnail")
 		}
 	}
-	for _, value := range []string{"cat4", "https://example.org", "data:image/svg+xml,x", "data:image/jpeg;base64,AAAA", thumb(95), thumb(96) + strings.Repeat("A", 8192)} {
+	for _, value := range []string{"cat5", "https://example.org", "data:image/svg+xml,x", "data:image/jpeg;base64,AAAA", thumb(95), thumb(96) + strings.Repeat("A", 8192)} {
 		if ValidAvatar(value) {
 			t.Fatal("invalid thumbnail")
 		}

@@ -125,7 +125,9 @@ function drawOverlay(force=false){
   overlayKey=key;
   const w=174,h=48;
   const width=compact?72:w*(horizontal?list.length:1),height=compact?72:h*(horizontal?1:list.length);
-  const factor=Math.min(2.5,devicePixelRatio*scale/100,(screen.availWidth*devicePixelRatio-40)/width);
+  // Keep the raster within the host's 2048 x 640, 500000-pixel frame limits.
+  const factor=Math.min(2.5,devicePixelRatio*scale/100,(screen.availWidth*devicePixelRatio-40)/width,
+    2047/width,639/height,Math.sqrt(499999/(width*height)));
   const canvas=document.createElement('canvas');
   canvas.width=Math.ceil(width*factor);canvas.height=Math.ceil(height*factor);
   const ctx=canvas.getContext('2d');

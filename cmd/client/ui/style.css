@@ -99,14 +99,24 @@ aside{gap:16px}
 .capacity button{font-weight:600;padding:7px 15px}
 .capacity button:disabled{opacity:.78}
 .capacity button[aria-pressed=true]{color:var(--onMint);background:var(--mint);opacity:1}
-.squad{grid-template-columns:repeat(4,minmax(0,1fr));margin-inline:0;gap:10px}
-.squad #wave{display:none}
-.squad .portrait{width:clamp(64px,9.3vw,104px);max-width:85%}
-.squad .seat strong{font-size:15px}
-.squad .vacant .portrait{opacity:.48;filter:saturate(.55)}
-.squad .vacant strong{color:var(--soft)}
-.lilac{--tint:#ceb4ff}.blue{--tint:#89ceff}
-@media(max-width:480px){.squad{grid-template-columns:1fr 1fr;gap:18px}.squad .seat strong{margin-top:8px}.capacity button{padding-inline:9px}}
+.multi{margin-inline:0;gap:10px}
+.squad{grid-template-columns:repeat(4,minmax(0,1fr))}
+.five{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.multi #wave{display:none}
+.multi .portrait{width:clamp(64px,9.3vw,104px);max-width:85%}
+.five .portrait{width:clamp(54px,7.5vw,92px);max-width:82%}
+.multi .seat strong{font-size:15px}
+.five .seat strong{font-size:14px}
+.multi .vacant .portrait{opacity:.48;filter:saturate(.55)}
+.multi .vacant strong{color:var(--soft)}
+.lilac{--tint:#ceb4ff}.blue{--tint:#89ceff}.rose{--tint:#ffb6cf}
+@media(max-width:480px){
+ .squad{grid-template-columns:1fr 1fr;gap:18px}
+ .five{display:flex;flex-wrap:wrap;justify-content:center;gap:14px 10px}
+ .five .seat{flex:0 0 calc((100% - 20px)/3)}
+ .multi .seat strong{margin-top:8px}
+ .capacity button{padding-inline:9px}
+}
 [data-theme=light] .sky{
  background:radial-gradient(ellipse at 12% 55%,#bef5ea,transparent 60%),radial-gradient(ellipse at 90% 30%,#e4deff,transparent 64%),linear-gradient(145deg,#e4f6ff,#ecf1ff);
 }
@@ -116,6 +126,7 @@ aside{gap:16px}
 [data-theme=light] .orange{--tint:#9e4607}
 [data-theme=light] .lilac{--tint:#7041a6}
 [data-theme=light] .blue{--tint:#12599b}
+[data-theme=light] .rose{--tint:#a83268}
 [data-theme=light] .portrait{border-color:#fff;box-shadow:0 0 0 5px #ffffff55,0 5px 18px #2247801c}
 [data-theme=light] .speaking .portrait{border-color:var(--tint);box-shadow:0 0 0 6px color-mix(in srgb,var(--tint) 15%,transparent)}
 [data-theme=light] :is(section,aside){box-shadow:0 6px 22px #28497109}

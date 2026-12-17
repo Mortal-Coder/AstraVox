@@ -82,18 +82,85 @@ func TestCapacityAndSlots(t *testing.T) {
 	}
 }
 
+func TestFiveCapacityAndSlots(t *testing.T) {
+	r := Room{members: map[*Peer]bool{}}
+	var people [6]Peer
+	for i := 0; i < 5; i++ {
+		p := &people[i]
+		if code := r.reserve(p, 5); code != "" || p.seat != i {
+			t.Fatalf("seat %d: %s", i, code)
+		}
+		p.events = make(chan shared.Msg, 1)
+		p.name = fmt.Sprint(i)
+		p.muted = i == 1
+		r.members[p] = true
+	}
+	if code := r.reserve(&people[5], 5); code != "full" {
+		t.Fatal("sixth admission", code)
+	}
+	for _, capacity := range []int{2, 4} {
+		if code := r.reserve(&people[5], capacity); code != "room5" {
+			t.Fatalf("wrong mode for capacity %d: %s", capacity, code)
+		}
+	}
+	r.notifyLocked()
+	for p := range r.members {
+		msg := <-p.events
+		if len(msg.Peers) != 4 || msg.Capacity != 5 {
+			t.Fatalf("unexpected roster: %+v", msg)
+		}
+		seen := [4]bool{}
+		for _, entry := range msg.Peers {
+			if entry.Slot < 0 || entry.Slot >= len(seen) || seen[entry.Slot] {
+				t.Fatal("invalid or duplicate slot", entry)
+			}
+			seen[entry.Slot] = true
+			idx := entry.Slot
+			if idx >= p.seat {
+				idx++
+			}
+			if entry.Name != people[idx].name || entry.Muted != people[idx].muted {
+				t.Fatal("bad track map", p.name, entry)
+			}
+		}
+	}
+	delete(r.members, &people[2])
+	if code := r.reserve(&people[5], 5); code != "" || people[5].seat != 2 {
+		t.Fatal("middle seat not reused", code, people[5].seat)
+	}
+	clear(r.members)
+	if code := r.reserve(&Peer{}, 5); code != "" {
+		t.Fatal("empty room cannot switch", code)
+	}
+	if code := r.reserve(&Peer{}, 4); code != "room5" {
+		t.Fatal("unexpected contraction", code)
+	}
+}
+
 func TestOfferLayout(t *testing.T) {
 	one := "v=0\r\nm=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=sendrecv\r\n"
 	recv := "m=audio 9 UDP/TLS/RTP/SAVPF 111\r\na=recvonly\r\n"
-	if !validOffer(one, 2) || !validOffer(one+recv+recv, 4) {
+	five := one + recv + recv + recv
+	if !validOffer(one, 2) || !validOffer(one+recv+recv, 4) || !validOffer(five, 5) {
 		t.Fatal("valid SDP rejected")
 	}
-	for _, bad := range []string{one, one + recv, one + recv + recv + recv, one + recv + one, one + recv + "m=video 9\r\na=recvonly\r\n"} {
-		if validOffer(bad, 4) {
+	for _, bad := range []struct {
+		sdp      string
+		capacity int
+	}{
+		{one, 5},
+		{one + recv, 5},
+		{five + recv, 5},
+		{one + recv + recv + one, 5},
+		{one + recv + one, 4},
+		{one + recv + recv + recv, 4},
+		{one + recv + "m=video 9\r\na=recvonly\r\n", 2},
+	} {
+		if validOffer(bad.sdp, bad.capacity) {
 			t.Fatal("invalid offer accepted", bad)
 		}
 	}
-	if validOffer(one+recv+recv, 2) || validOffer(one, 3) {
+	if validOffer(one+recv+recv, 2) || validOffer(five, 4) || validOffer(one, 3) || validOffer(one, 6) {
 		t.Fatal("capacity mismatch")
 	}
 }

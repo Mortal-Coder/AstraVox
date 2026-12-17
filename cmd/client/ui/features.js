@@ -123,7 +123,7 @@ function readyFeatures(m){
   nativeShell=m.code==='native';bindKeys();
   if(m.invite&&prefs.automatic&&!sessionStorage.autoAttempted){
     sessionStorage.autoAttempted='1';
-    if(localStorage.lastCapacity==='4')selectCapacity(4);
+    selectCapacity(savedCapacity(localStorage.lastCapacity));
     hint('3 秒后自动加入'+capacity+'人房，点击右侧取消');
     $('cancelAuto').hidden=false;
     autoTimer=setTimeout(()=>{

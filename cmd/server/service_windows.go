@@ -214,7 +214,7 @@ func manage(path, action string) error {
 			return e
 		}
 		service, err = m.CreateService(serviceName, path, mgr.Config{
-			DisplayName: "星语 AstraVox 语音服务", Description: "星语双人和四人语音中转服务",
+			DisplayName: "星语 AstraVox 语音服务", Description: "星语双人、四人和五人语音中转服务",
 			StartType: mgr.StartAutomatic, ErrorControl: mgr.ErrorNormal,
 			ServiceStartName: `NT AUTHORITY\LocalService`, SidType: windows.SERVICE_SID_TYPE_UNRESTRICTED,
 			Dependencies: []string{"Tcpip"},

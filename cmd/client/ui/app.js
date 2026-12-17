@@ -35,6 +35,7 @@ cat('me','#def9f2','#7acdbc','#ed9c98','#245c61','#6ff7ce');
 cat('other','#ffdfab','#e09961','#dd836d','#574465','#ffc188');
 cat('third','#f0e5ff','#b59ee0','#dc98b0','#494675','#c7abff');
 cat('fourth','#d4efff','#78afdc','#ef999f','#254769','#89ceff');
+cat('fifth','#ffe1ea','#e69ab2','#f0a58d','#5c3d58','#ffb6cf');
 for(const h of [5,10,17,8,26,15,8,16,6]){
   const b=document.createElement('b'); b.style.height=h+'px'; $('wave').append(b);
 }
@@ -44,23 +45,23 @@ if (ticket) sessionStorage.ticket=ticket;
 history.replaceState(null,'','/');
 const effects=['echoCancellation','noiseSuppression','autoGainControl'];
 const settings=['gain','volume','name',...effects];
-const outputs=[$('audio'),$('audio2'),$('audio3')];
+const outputs=[...document.querySelectorAll('audio[data-peer]')];
 const audio=outputs[0];
-const seats=[$('other'),$('third'),$('fourth')].map(el=>({
+const seats=[...document.querySelectorAll('.seat[data-slot]')].map(el=>({
   el,name:el.querySelector('strong'),state:el.querySelector('span')
 }));
 let capacity=2, peers=[];
 const hasPeer=()=>peers.some(Boolean);
 function selectCapacity(n){
-  if(session)return;
+  if(session||!roomMode(n))return;
   capacity=n;
   render();
 }
-for(const [id,n] of [['duo',2],['squad',4]]){
+for(const [id,n] of MODE_BUTTONS){
   $(id).onclick=()=>{
     if(session)return;
     cancelAuto();selectCapacity(n);
-    hint(n===4?'四人模式需要新版服务端。请队友也选择四人，使用相同邀请码。':'与队友选择双人，使用同一份邀请码即可通话。');
+    hint(roomMode(n).hint);
   };
 }
 function setRoster(m){
@@ -69,7 +70,7 @@ function setRoster(m){
     if(m.name)next[0]={name:m.name,muted:!!m.muted};
   }else{
     for(const p of m.peers||[]){
-      if(Number.isInteger(p.slot)&&p.slot>=0&&p.slot<3&&p.name)next[p.slot]=p;
+      if(Number.isInteger(p.slot)&&p.slot>=0&&p.slot<capacity-1&&p.name)next[p.slot]=p;
     }
   }
   const joined=next.some((p,i)=>p.name!==peers[i]?.name);
@@ -167,8 +168,9 @@ const errors={
  pin:'证书不匹配或已过期，请核对系统时间和最新邀请码',
  denied:'邀请码已失效，请向房主索取最新邀请码',
  full:'房间已满，请等待队友离开后再加入',
- room2:'当前为双人房，请切换双人。改成四人需要全部离房后重新加入。',
- room4:'当前为四人房，请切换四人后重新加入。',
+ room2:roomError(2),
+ room4:roomError(4),
+ room5:roomError(5),
  offer:'音频协商失败，请更新 Edge 或重新加入',
  network:'无法连接服务器，请检查服务是否已启动及 TCP 端口',
  udp:'语音链路未接通，请检查公网 IP 和 UDP 端口',
@@ -220,16 +222,20 @@ function render(){
   syncMic();desktopState();publishUpdate();
   const live=!!attempt?.live;
   for(const id of ['input',...effects])$(id).disabled=acquiring||!!$(id).title;
-  const squad=capacity===4;
+  const multi=capacity>2;
   $('count').textContent=(live?1+peers.filter(Boolean).length:0)+' / '+capacity;
-  $('duo').disabled=$('squad').disabled=!!session;
-  $('duo').setAttribute('aria-pressed',!squad);
-  $('squad').setAttribute('aria-pressed',squad);
-  document.querySelector('.pair').classList.toggle('squad',squad);
+  for(const [id,n] of MODE_BUTTONS){
+    $(id).disabled=!!session;
+    $(id).setAttribute('aria-pressed',capacity===n);
+  }
+  const pair=document.querySelector('.pair');
+  pair.classList.toggle('multi',multi);
+  pair.classList.toggle('squad',capacity===4);
+  pair.classList.toggle('five',capacity===5);
   seats.forEach(({el,name},i)=>{
     el.hidden=i>=capacity-1;
     const text=peers[i]?.name;
-    name.textContent=text||(squad?'队友 '+(i+1):'队友');
+    name.textContent=text||(multi?'队友 '+(i+1):'队友');
     name.title=text||'';
     el.classList.toggle('vacant',!text);
   });
@@ -427,9 +433,9 @@ function leave(reason=''){
 function retry(a,code){
   if(attempt!==a)return;
   lost();clearCall();
-  if(['invalid','pin','denied','offer','room2','room4'].includes(code)||(code==='full'&&!started)||++counter>4){
-    const incompatible=code==='offer'&&capacity===4;
-    leave(incompatible?'四人协商失败，请确认服务端已升级到 1.1.0 或以上。':errors[code]||errors.network);
+  if(['invalid','pin','denied','offer','room2','room4','room5'].includes(code)||(code==='full'&&!started)||++counter>4){
+    const mode=roomMode(capacity),incompatible=code==='offer'&&capacity>2;
+    leave(incompatible?mode.label+'协商失败，请确认服务端已升级到 '+mode.minServer+' 或以上。':errors[code]||errors.network);
     return;
   }
   status('重新连接中','pending');render();
@@ -463,7 +469,8 @@ async function connect(){
   pc.ontrack=e=>{
     if(attempt!==a)return;
     const id=e.streams[0]?.id||'';
-    const slot=/^duo[0-2]$/.test(id)?Number(id.slice(-1)):pc.getTransceivers().indexOf(e.transceiver);
+    const match=/^duo(\d+)$/.exec(id);
+    const slot=match?Number(match[1]):pc.getTransceivers().indexOf(e.transceiver);
     if(slot<0||slot>=capacity-1)return;
     const el=outputs[slot],stream=new MediaStream([e.track]);
     el.srcObject=stream;
@@ -482,7 +489,7 @@ async function connect(){
       if(signalLost){signalLost=false;cue('notifyNet',true)}
       if(session.info.remember)localStorage.lastCapacity=String(capacity);
       status('语音已连接','live');render();
-      hint('Opus  ·  '+(capacity===4?20:32)+' kbps 目标码率  ·  服务器中转  ·  链路加密');
+      hint('Opus  ·  '+roomMode(capacity).bitrate/1000+' kbps 目标码率  ·  服务器中转  ·  链路加密');
     }else if(state==='failed')retry(a,'udp');
     else if(state==='disconnected'){
       lost();a.live=false;status('网络波动','pending');render();clearTimeout(a.drop);a.drop=setTimeout(()=>retry(a,'udp'),4000);
@@ -497,7 +504,7 @@ async function connect(){
       for(let i=1;i<capacity-1;i++)pc.addTransceiver('audio',{direction:'recvonly'});
       const params=sender.getParameters();
       if(params.encodings.length){
-        params.encodings[0].maxBitrate=capacity===4?20000:32000;
+        params.encodings[0].maxBitrate=roomMode(capacity).bitrate;
         await sender.setParameters(params);
       }
       const offer=await pc.createOffer();

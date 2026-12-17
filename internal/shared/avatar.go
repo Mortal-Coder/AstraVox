@@ -10,7 +10,7 @@ import (
 // Only fixed-size thumbnails and local preset identifiers can cross the room.
 func ValidAvatar(s string) bool {
 	switch s {
-	case "", "cat0", "cat1", "cat2", "cat3":
+	case "", "cat0", "cat1", "cat2", "cat3", "cat4":
 		return true
 	}
 	raw, ok := strings.CutPrefix(s, "data:image/jpeg;base64,")

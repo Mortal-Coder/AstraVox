@@ -2,7 +2,7 @@
 const portraits=[],cats=[];
 let myAvatar=localStorage.avatar||'',draft='',mixTarget=null,avatarTimer,fileRevision=0;
 function avatarURL(value,i){
-  if(/^cat[0-3]$/.test(value))return cats[+value[3]];
+  if(/^cat[0-4]$/.test(value))return cats[+value[3]];
   return value?.startsWith('data:image/jpeg;base64,')?value:cats[i];
 }
 function setImage(image,value,i){
@@ -89,7 +89,7 @@ function openProfile(){
 }
 function initGame(){
   $('avatarSample').append(new Image());
-  const labels=['薄荷猫','橘猫','丁香猫','蓝猫'];
+  const labels=['薄荷猫','橘猫','丁香猫','蓝猫','粉猫'];
   document.querySelectorAll('.portrait').forEach((node,i)=>{
     const svg=node.firstElementChild;
     svg.setAttribute('xmlns','http://www.w3.org/2000/svg');

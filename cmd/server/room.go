@@ -17,6 +17,15 @@ import (
 
 var opus = webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeOpus, ClockRate: 48000, Channels: 2, SDPFmtpLine: "minptime=10;useinbandfec=1;maxaveragebitrate=32000;stereo=0"}
 
+const (
+	maxCapacity  = 5
+	eventBacklog = 24
+)
+
+func validCapacity(capacity int) bool {
+	return capacity == 2 || capacity == 4 || capacity == maxCapacity
+}
+
 type Room struct {
 	mu       sync.Mutex
 	api      *webrtc.API
@@ -30,7 +39,7 @@ type Peer struct {
 	name     string
 	muted    bool
 	seat     int
-	out      [3]output
+	out      [maxCapacity - 1]output
 	events   chan shared.Msg
 	source   *byte
 }
@@ -52,22 +61,19 @@ func (p *Peer) slot(other *Peer) int {
 func (r *Room) reserve(p *Peer, capacity int) string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if capacity != 2 && capacity != 4 {
+	if !validCapacity(capacity) {
 		return "offer"
 	}
 	if len(r.members) == 0 {
 		r.capacity = capacity
 	}
 	if r.capacity != capacity {
-		if r.capacity == 4 {
-			return "room4"
-		}
-		return "room2"
+		return fmt.Sprintf("room%d", r.capacity)
 	}
 	if len(r.members) >= capacity {
 		return "full"
 	}
-	var taken [4]bool
+	var taken [maxCapacity]bool
 	for member := range r.members {
 		taken[member.seat] = true
 	}
@@ -79,7 +85,7 @@ func (r *Room) reserve(p *Peer, capacity int) string {
 }
 
 func validOffer(sdp string, capacity int) bool {
-	if capacity != 2 && capacity != 4 {
+	if !validCapacity(capacity) {
 		return false
 	}
 	media := strings.Split(strings.ReplaceAll(sdp, "\r\n", "\n"), "\nm=")
@@ -212,7 +218,7 @@ func (r *Room) serve(ws *websocket.Conn) {
 		shared.Write(ws, shared.Msg{Type: "error", Code: "offer"})
 		return
 	}
-	p := &Peer{profiles: hello.Profiles, source: new(byte), ws: ws, name: name, muted: hello.Muted, events: make(chan shared.Msg, 12)}
+	p := &Peer{profiles: hello.Profiles, source: new(byte), ws: ws, name: name, muted: hello.Muted, events: make(chan shared.Msg, eventBacklog)}
 	if code := r.reserve(p, capacity); code != "" {
 		shared.Write(ws, shared.Msg{Type: "error", Code: code})
 		return

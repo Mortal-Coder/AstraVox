@@ -19,14 +19,15 @@
 <path d="M87 288l2 6 6 2-6 2-2 6-2-6-6-2 6-2zM324 75l1 4 4 1-4 1-1 4-1-4-4-1 4-1zM211 73l1 4 4 1-4 1-1 4-1-4-4-1 4-1z" fill="#d2edff"/>
 </svg>
 <div class="top"><div class="modes capacity" role="group" aria-label="房间人数">
-<button id="duo" aria-pressed="true">双人</button><button id="squad" aria-pressed="false">四人</button>
+<button id="duo" aria-pressed="true">双人</button><button id="squad" aria-pressed="false">四人</button><button id="five" aria-pressed="false">五人</button>
 </div><span id="count">0 / 2</span><time id="clock">00:00</time></div>
 <div class="pair">
 <div class="seat" id="me"><div class="portrait"></div><strong id="myName">我</strong><span id="myState">未入座</span></div>
 <div id="wave" aria-hidden="true"></div>
-<div class="seat orange" id="other"><div class="portrait"></div><strong>队友</strong><span>等待加入</span></div>
-<div class="seat lilac" id="third" hidden><div class="portrait"></div><strong>队友 2</strong><span>等待加入</span></div>
-<div class="seat blue" id="fourth" hidden><div class="portrait"></div><strong>队友 3</strong><span>等待加入</span></div>
+<div class="seat orange" id="other" data-slot="0"><div class="portrait"></div><strong>队友</strong><span>等待加入</span></div>
+<div class="seat lilac" id="third" data-slot="1" hidden><div class="portrait"></div><strong>队友 2</strong><span>等待加入</span></div>
+<div class="seat blue" id="fourth" data-slot="2" hidden><div class="portrait"></div><strong>队友 3</strong><span>等待加入</span></div>
+<div class="seat rose" id="fifth" data-slot="3" hidden><div class="portrait"></div><strong>队友 4</strong><span>等待加入</span></div>
 </div>
 </div>
 <div class="talk">
@@ -79,4 +80,4 @@
 <p>相对于耳机总音量，仅影响你听到的声音。队友离房后重置。</p>
 <div class="actions"><button id="silence">单独静音</button><button id="normal">重置</button><button id="closeMix" class="primary">完成</button></div>
 </dialog>
-<audio id="audio" autoplay></audio><audio id="audio2" autoplay></audio><audio id="audio3" autoplay></audio><audio id="earAudio"></audio><script src="version.js"></script><script src="prefs.js"></script><script src="features.js"></script><script src="updates.js"></script><script src="game.js"></script><script src="overlay.js"></script><script src="app.js"></script></body></html>
+<audio id="audio" data-peer autoplay></audio><audio id="audio2" data-peer autoplay></audio><audio id="audio3" data-peer autoplay></audio><audio id="audio4" data-peer autoplay></audio><audio id="earAudio"></audio><script src="version.js"></script><script src="prefs.js"></script><script src="rooms.js"></script><script src="features.js"></script><script src="updates.js"></script><script src="game.js"></script><script src="overlay.js"></script><script src="app.js"></script></body></html>

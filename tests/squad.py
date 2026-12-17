@@ -68,7 +68,7 @@ def verify(group,muted=None):
 def join(page):
     page.click('#join')
     wait(page,'!!attempt?.live')
-    assert page.is_disabled('#duo') and page.is_disabled('#squad')
+    assert page.is_disabled('#duo') and page.is_disabled('#squad') and page.is_disabled('#five')
 
 def leave(page):
     page.click('#join')
