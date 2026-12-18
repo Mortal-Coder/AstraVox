@@ -21,7 +21,7 @@ import (
 // The two peers gather before exchanging cards. No rendezvous service or TURN.
 // Only send UDP host and server-reflexive endpoints, never arbitrary SDP.
 const maxEndpoints = 16
-const prefix = "AVP1."
+const prefix = "AVP2."
 
 type card struct {
 	Mode     string           `json:"t"`
@@ -31,11 +31,29 @@ type card struct {
 	Mapped   []netip.AddrPort `json:"m,omitempty"`
 }
 type counts struct {
-	Host   int
-	Mapped int
+	Host                           int
+	Mapped                         int
+	Host4, Host6, Mapped4, Mapped6 int
 }
 
-func (c card) counts() counts { return counts{len(c.Hosts), len(c.Mapped)} }
+func (c card) counts() counts {
+	n := counts{Host: len(c.Hosts), Mapped: len(c.Mapped)}
+	for _, ap := range c.Hosts {
+		if ap.Addr().Is4() {
+			n.Host4++
+		} else {
+			n.Host6++
+		}
+	}
+	for _, ap := range c.Mapped {
+		if ap.Addr().Is4() {
+			n.Mapped4++
+		} else {
+			n.Mapped6++
+		}
+	}
+	return n
+}
 func (c card) encode() string {
 	b, _ := json.Marshal(c)
 	return prefix + base64.RawURLEncoding.EncodeToString(b)
@@ -46,6 +64,9 @@ var invalidCard = errors.New("连接码无效或不完整，请让对方重新�
 
 func endpointOK(ap netip.AddrPort, mode string) bool {
 	ip := ap.Addr()
+	if mode == "v4" && !ip.Is4() || mode == "v6" && !ip.Is6() {
+		return false
+	}
 	if mode == "loop" {
 		return ip == netip.MustParseAddr("127.0.0.1") && ap.Port() >= 1024
 	}
@@ -56,6 +77,9 @@ func decodeCard(s, own, mode string) (card, error) {
 		return card{}, invalidCard
 	}
 	s = strings.Join(strings.Fields(s), "")
+	if strings.HasPrefix(s, "AVP1.") {
+		return card{}, errors.New("旧版连接码，请双方使用探测器 v0.2")
+	}
 	data, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(s, prefix))
 	var c card
 	if !strings.HasPrefix(s, prefix) || err != nil || json.Unmarshal(data, &c) != nil ||
@@ -103,14 +127,28 @@ func gather(ctx context.Context, server, mode string, options ...ice.AgentOption
 	}
 	types := []ice.CandidateType{ice.CandidateTypeHost}
 	if server != "" {
-		u, err := stun.ParseURI("stun:" + server)
-		if err != nil {
-			return nil, c, errors.New("STUN 地址无效")
+		var urls []*stun.URI
+		for _, dest := range servers(server) {
+			u, err := stun.ParseURI("stun:" + dest)
+			if err != nil {
+				return nil, c, errors.New("STUN 地址无效")
+			}
+			urls = append(urls, u)
 		}
-		options = append(options, ice.WithUrls([]*stun.URI{u}))
+		options = append(options, ice.WithUrls(urls))
 		types = append(types, ice.CandidateTypeServerReflexive)
 	}
-	options = append(options, ice.WithCandidateTypes(types), ice.WithNetworkTypes([]ice.NetworkType{ice.NetworkTypeUDP4, ice.NetworkTypeUDP6}),
+	var families []ice.NetworkType
+	for _, family := range networks(mode) {
+		if family == "udp4" {
+			families = append(families, ice.NetworkTypeUDP4)
+		} else {
+			families = append(families, ice.NetworkTypeUDP6)
+		}
+	}
+	// Keep retrying pairs throughout the 40 s window, even if clicks are staggered.
+	options = append(options, ice.WithCandidateTypes(types), ice.WithNetworkTypes(families),
+		ice.WithCheckInterval(650*time.Millisecond), ice.WithMaxBindingRequests(65),
 		ice.WithMulticastDNSMode(ice.MulticastDNSModeDisabled), ice.WithSTUNGatherTimeout(4*time.Second),
 		ice.WithFailedTimeout(45*time.Second), ice.WithDisconnectedTimeout(6*time.Second))
 	a, err := ice.NewAgentWithOptions(options...)

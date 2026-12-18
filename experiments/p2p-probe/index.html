@@ -42,28 +42,48 @@ button.primary{background:var(--accent);color:#092821;border-color:transparent;w
 footer{color:var(--dim);font-size:12px;margin:15px 1px 25px}#error{color:#ffb595;font-size:13px;margin-top:7px}
 @media(max-width:820px){.grid{grid-template-columns:1fr}article{padding:18px}.hero{margin:18px 0}header{height:62px}h1{font-size:23px}}
 @media(max-width:500px){.numbers{grid-template-columns:1fr 1fr}.logo small{display:none}.endpoint svg{width:30px}.route{gap:7px}.hero p{font-size:12px}.hero{align-items:flex-start}.hero #stage{padding:5px 10px}.bridge{font-size:11px}}
+[hidden]{display:none!important}
+#server{overflow-wrap:anywhere}
+#message{margin-top:14px}
+#detail{border-top:1px solid var(--line);margin-top:16px;padding-top:13px}
+#detail h3{font-size:14px;margin:0 0 7px;color:var(--accent)}
+#cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,208px),1fr));gap:10px}
+.netbox{background:#0c1520;border-radius:10px;padding:12px 14px;line-height:1.9;font-size:13px;color:#b2c5df;overflow-wrap:anywhere}
+.netbox strong{color:var(--text);font-size:15px}
+#checks{background:#15283a;border-radius:10px;color:#bbe3ff;font-size:13px;margin-top:12px;padding:10px 13px}
+#checks summary{cursor:pointer}
+#checks div{padding:5px 0 3px;color:#adc2d8;overflow-wrap:anywhere}
+#nic{margin:8px 0 12px}
+#soloHint{margin-top:20px;padding:16px;border-left:3px solid var(--accent);background:#0d1621}
+#incoming{margin-top:8px;color:var(--accent);font-size:13px}
 </style>
-<header><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#64eed1"/><path d="M7 15v6m5-10v14m6-18v22m6-17v12m5-8v4" stroke="#0c2930" stroke-width="3" stroke-linecap="round"/></svg>星语 AstraVox <small>NETWORK LAB</small></div><button id="exit">退出探测器</button></header>
+<header><div class="logo"><svg viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="11" fill="#64eed1"/><path d="M7 15v6m5-10v14m6-18v22m6-17v12m5-8v4" stroke="#0c2930" stroke-width="3" stroke-linecap="round"/></svg>星语 AstraVox <small>NETWORK LAB　v0.2</small></div><button id="exit">退出探测器</button></header>
 <main>
-<div class="bar hero"><div><h1>P2P 直连探测</h1><p>两台电脑互换连接码，测试 30 秒双向 UDP 通信。</p></div><span id="stage" role="status">待开始</span></div>
+<div class="bar hero"><div><h1>P2P 直连探测</h1><p>单机诊断网络环境，或与队友互换连接码，测试 30 秒双向 UDP 通信。</p></div><span id="stage" role="status">待开始</span></div>
 <div class="grid">
 <article>
- <div class="bar"><h2>连接队友</h2><button id="reset" disabled>重置</button></div>
+ <div class="bar"><h2 id="title">连接队友</h2><button id="reset" disabled>重置</button></div>
  <label for="mode">探测方式</label>
  <select id="mode">
  <option value="auto">自动 · 本机地址与 STUN 映射</option>
+ <option value="diagnose">单机诊断 · 无需队友</option>
+ <option value="v4">仅 IPv4 · 双人直连</option>
+ <option value="v6">仅 IPv6 · 双人直连</option>
  <option value="mapped">仅交换 STUN 映射地址</option>
  <option value="direct">关闭 STUN · 仅交换本机地址</option>
  <option value="loop">本机自测 · 同一电脑双开</option>
  </select>
  <p class="note" id="server"></p>
+ <p id="soloHint" class="sub" hidden>只需本机即可检查网卡、STUN 响应和映射行为。诊断后可直接导出报告，无需交换连接码。</p>
+ <div id="exchange">
  <label for="own">01　将本机连接码私发给队友</label>
  <div class="row"><input id="own" readonly placeholder="先点击下方生成按钮"><button id="copy" disabled>复制</button></div>
  <label for="peer">02　粘贴队友的连接码</label>
- <textarea id="peer" maxlength="4096" spellcheck="false" placeholder="AVP1.…" autocomplete="off"></textarea>
+ <textarea id="peer" maxlength="4096" spellcheck="false" placeholder="AVP2.…" autocomplete="off"></textarea>
+ </div>
  <button class="primary" id="action">生成本机连接码</button>
  <p id="error" role="alert"></p>
- <p class="note">连接码包含网络地址和临时凭据，仅与可信队友私下交换。请在两分钟内完成交换，重置后原码失效。</p>
+ <p class="note" id="privacy">连接码包含网络地址和临时凭据，仅与可信队友私下交换。请在两分钟内完成交换，重置后原码失效。</p>
 </article>
 <article>
  <div class="bar"><h2>探测结果</h2><button id="export" disabled>导出 JSON ↓</button></div>
@@ -73,7 +93,8 @@ footer{color:var(--dim);font-size:12px;margin:15px 1px 25px}#error{color:#ffb595
  <div class="endpoint"><svg viewBox="0 0 46 36" fill="none" stroke-width="2.3"><rect x="3" y="2" width="40" height="25" rx="4"/><path d="M23 27v6M13 34h20"/></svg>队友</div>
  </div>
  <p id="message">双方打开探测器，选择相同的探测方式，再各自生成连接码。</p>
- <div class="numbers">
+ <details id="checks" hidden><summary id="iceTitle"></summary><div id="pairs"></div></details>
+ <div id="measurement"><div class="numbers">
  <div><span>平均 RTT</span><b id="mean">—</b><small>ms</small></div>
  <div><span>P95 RTT</span><b id="p95">—</b><small>ms</small></div>
  <div><span>RTT 抖动</span><b id="jitter">—</b><small>ms</small></div>
@@ -84,9 +105,16 @@ footer{color:var(--dim);font-size:12px;margin:15px 1px 25px}#error{color:#ffb595
  <div class="scale"><span>0 s</span><span>10 s</span><span>20 s</span><span>30 s</span></div>
  <div class="track"><div id="fill"></div></div>
  <div class="bar sub"><span id="counts">发送 0 / 1500　回包 0</span><span id="received">收到对端探测 0</span></div>
+ <div id="incoming"></div></div>
+ <div id="detail" hidden>
+ <h3>本机网络诊断</h3>
+ <div class="sub" id="nic"></div>
+ <div id="cards"></div>
+ <p class="note">映射对比使用独立的诊断端口。服务不支持变更来源测试时，过滤行为无法判定。</p>
+ </div>
 </article>
 </div>
-<footer>AVP1　·　不采集麦克风，不连接星语语音服务器。连接耗时从本机点击连接开始，可能包含等待队友的时间。报告不含连接码、IP 或端口。</footer>
+<footer>AVP2　·　不采集麦克风，不连接星语语音服务器。连接耗时从本机点击连接开始，可能包含等待队友的时间。报告不含连接码、IP 或端口。</footer>
 </main>
 <script>
 'use strict';
@@ -101,7 +129,44 @@ async function api(path,body=''){
  return res.json();
 }
 function explain(){
- $('server').textContent=$('mode').value==='loop'?'在本机打开两次探测器，只使用回环地址。':$('mode').value==='direct'?'仅测试可直接到达的地址，不联系外部 STUN。':'STUN　'+(state?.Server||'')+'　·　仅用于发现地址';
+ const mode=$('mode').value, solo=mode==='diagnose';
+ $('title').textContent=solo?'检查本机':'连接队友';
+ $('exchange').hidden=$('privacy').hidden=solo;$('soloHint').hidden=!solo;
+ $('server').textContent=mode==='loop'?'在本机打开两次探测器，只使用回环地址。':mode==='direct'?'仅测试可直接到达的地址，不联系外部 STUN。':(state?.Server||'').split(',').map((s,i)=>(i?'B':'A')+'  '+s).join('　');
+}
+const vocab={
+ 'unresolved':'未解析到地址','no-route':'无路由或无法绑定','timeout':'未响应','deadline':'诊断超时',
+ 'no-mapping':'无映射','send-error':'发送失败','read-error':'接收出错','server-rejected':'服务拒绝',
+ 'same':'跨目标一致','port-changed':'随目标变端口','address-changed':'随目标变地址','unstable':'同一目标复测变化','insufficient':'样本不足',
+ 'unsupported':'服务未提供检测能力','unavailable':'缺少基准响应','inconclusive':'证据不足',
+ 'other-address-replied':'不同地址和端口可回包','other-port-replied':'同地址不同端口可回包','changed-reply-not-seen':'未收到变更来源回包'
+};
+function details(r,solo){
+ const n=r.Network, ice=r.ICE;
+ $('route').hidden=solo;
+ $('measurement').hidden=solo||r.Stage==='failed'&&!r.Sent;
+ $('checks').hidden=!r.Session||solo;
+ $('iceTitle').textContent='ICE 检查　发出 '+ice.Sent+'　收到请求 '+ice.Inbound+'　收到响应 '+ice.Answers;
+ $('pairs').replaceChildren();
+ const line=(parent,text,tag='div')=>{const el=document.createElement(tag);el.textContent=text;parent.append(el)};
+ const pairs=$('pairs');
+ line(pairs,'重复检查 '+ice.Repeated+' 次　回送响应 '+ice.Answered+' 次　映射保活 '+r.RefreshSent+' 次');
+ for(const p of ice.Pairs||[]){
+  line(pairs,p.Network+' · '+p.Local+' → '+p.Remote+'　'+p.State+'　发 '+p.Sent+' / 入 '+p.Inbound+' / 答 '+p.Answers);
+ }
+ $('detail').hidden=!n.AdapterStatus;
+ const dev=n.Adapters||[],sum=k=>dev.reduce((t,a)=>t+a[k],0);
+ const num=k=>dev.filter(a=>a.Kind===k).length;
+ $('nic').textContent=n.AdapterStatus==='unavailable'?'无法枚举网卡，地址检测结果见下方。':
+ '网卡 '+dev.length+'　疑似物理 '+num('possible-physical')+'　疑似虚拟 '+num('possible-virtual')+'　其他 '+num('unclassified')+
+ '　IPv4 地址 '+sum('V4')+'　IPv6 地址 '+sum('V6')+'（全球单播范围 '+sum('PublicV6')+'）';
+ $('cards').replaceChildren();
+ for(const f of n.Checks||[]){
+  const card=document.createElement('div');card.className='netbox';
+  line(card,f.Family==='udp4'?'IPv4':'IPv6','strong');
+  for(const t of f.STUN||[])line(card,'STUN '+t.Source+'　'+(t.Status==='ok'?'响应 '+t.ElapsedMS+' ms':vocab[t.Status]||'无有效结果'));
+  line(card,'映射　'+vocab[f.Mapping]);line(card,'过滤　'+vocab[f.Filtering]);$('cards').append(card);
+ }
 }
 function chart(series=[]){
  const el=$('chart'),w=el.clientWidth,h=el.clientHeight,d=devicePixelRatio;
@@ -136,11 +201,14 @@ function paint(s){
  $('reset').disabled=idle;$('peer').disabled=!idle&&!waiting;
  if(!idle&&!waiting&&stage!=='gathering')$('peer').value='';
  $('action').textContent=idle?'生成本机连接码':waiting?'连接并开始探测':finish?'重新生成连接码':labels[stage]+'…';
+ const solo=(idle?$('mode').value:r.Mode)==='diagnose';
+ if($('mode').value==='diagnose')$('action').textContent=idle||finish?'开始单机诊断':'正在诊断…';
  $('action').disabled=!(idle||waiting||finish);
+ details(r,solo);
  $('export').disabled=!finish;
  $('route').classList.toggle('connected',!!r.Path);
- $('path').textContent=r.Path||'等待建立直连';
- const count=c=>c.Host+' 本机 / '+c.Mapped+' 映射';
+ $('path').textContent=r.Path||(stage==='failed'?'未建立直连':'等待建立直连');
+ const count=c=>'V4 '+(c.Host4+c.Mapped4)+' / V6 '+(c.Host6+c.Mapped6)+'（映射 '+c.Mapped+'）';
  $('candidates').textContent=r.Session?count(r.Local)+'　·　'+count(r.Peer):waiting?count(r.Local):'不使用中继';
  const mapped=r.Path.includes('srflx')||r.Path.includes('prflx');
  const tips={
@@ -152,6 +220,11 @@ function paint(s){
  done:r.Mode==='loop'?'本机自测通过。此结果仅代表回环通信，未经过公网。':mapped?'直连成功，选中路径包含映射候选。':'本机地址直连成功，此次未验证跨 NAT 打洞。',
  failed:r.Message
  };
+ if(solo){
+  tips.idle='可在两台电脑上分别运行，比较两份单机诊断报告。';
+  tips.gathering='正在检查本机地址与 STUN 映射，请稍候。';
+  tips.done='单机诊断完成。尚未验证两台电脑之间的连通性。';
+ }
  $('message').textContent=tips[stage];$('message').className=stage==='failed'?'warn':'';
  const num=v=>v.toFixed(v<10?2:1);
  for(const [id,key] of Object.entries({mean:'MeanMS',p95:'P95MS',jitter:'JitterMS'}))$(id).textContent=r.Replies?num(r[key]):'—';
@@ -159,6 +232,7 @@ function paint(s){
  const time=v=>v?Math.round(v)+' ms':'—';
  $('timing').textContent='采集 '+time(r.GatherMS)+'　连接 '+time(r.ConnectMS);
  $('counts').textContent='发送 '+r.Sent+' / '+(r.Target||1500)+'　回包 '+r.Replies;
+ $('incoming').textContent=r.IncomingLossPct!=null?'接收方向丢包 '+r.IncomingLossPct.toFixed(2)+'%　·　双方已确认发完':'';
  $('received').textContent='收到对端探测 '+r.Received;
  $('fill').style.width=(100*r.Sent/(r.Target||1500))+'%';
  if(prev!==stage||stage==='testing')chart(r.SeriesMS||[]);
@@ -183,7 +257,7 @@ async function poll(){
  catch{if(!ended&&seq===epoch)$('error').textContent='本机探测器已停止，请重新打开程序。'}
  finally{polling=false}
 }
-$('mode').onchange=explain;
+$('mode').onchange=()=>{if(state)paint(state)};
 $('action').onclick=()=>state?.Result.Stage==='waiting'?request('connect',$('peer').value):request('start',$('mode').value);
 $('reset').onclick=()=>request('reset');$('exit').onclick=()=>request('exit');
 $('copy').onclick=async()=>{
@@ -193,7 +267,7 @@ $('copy').onclick=async()=>{
 $('export').onclick=()=>{
  const r=state.Result,link=document.createElement('a');
  link.href=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:'application/json'}));
- link.download='AstraVox-P2P-'+(r.Session||'attempt')+'-'+Date.now()+'.json';link.click();
+ link.download='AstraVox-Probe-v0.2-'+(r.Session||r.Mode)+'-'+Date.now()+'.json';link.click();
  setTimeout(()=>URL.revokeObjectURL(link.href),5000);
 };
 window.addEventListener('resize',()=>chart(state?.Result.SeriesMS||[]));

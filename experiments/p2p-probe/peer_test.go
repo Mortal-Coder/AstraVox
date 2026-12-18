@@ -34,7 +34,7 @@ func TestCard(t *testing.T) {
 		t.Fatal("host in mapped mode")
 	}
 	a.Mode = "auto"
-	for _, bad := range []string{"", "AVP1.x", "AVP1.e30", strings.Repeat("a", 4100)} {
+	for _, bad := range []string{"", "AVP2.x", "AVP2.e30", strings.Repeat("a", 4100)} {
 		if _, err := decodeCard(bad, "", "auto"); err == nil {
 			t.Fatal("accepted invalid card")
 		}
@@ -156,9 +156,10 @@ func TestTwoNATs(t *testing.T) {
 				}
 			}
 			type outcome struct {
-				path string
-				m    metrics
-				err  error
+				checks iceReport
+				path   string
+				m      metrics
+				err    error
 			}
 			results := make(chan outcome, 2)
 			for i := range nets {
@@ -170,11 +171,21 @@ func TestTwoNATs(t *testing.T) {
 					if err == nil {
 						m, err = measure(ctx, conn, cards[i], cards[1-i], n, func(metrics) {})
 					}
-					results <- outcome{path, m, err}
+					results <- outcome{iceStats(a[i]), path, m, err}
 				}()
 			}
 			for range nets {
 				r := <-results
+				t.Log("checks", r.checks.Sent, r.checks.Inbound, r.checks.Answers, r.checks.Answered, r.checks.Repeated)
+				if r.checks.Sent == 0 || len(r.checks.Pairs) == 0 {
+					t.Errorf("no checks %+v", r.checks)
+				}
+				if sym && (r.checks.Answers != 0 || r.checks.Repeated == 0) {
+					t.Fatal("retry stats", r.checks)
+				}
+				if !sym && (r.checks.Answers == 0 || r.m.IncomingLossPct == nil || *r.m.IncomingLossPct != 0 || !r.m.FinishConfirmed) {
+					t.Fatal("no completion or valid ICE responses", r.checks)
+				}
 				if sym {
 					if r.path != "" || r.err != ice.ErrCanceledByCaller {
 						t.Errorf("expected timeout, got %+v", r)

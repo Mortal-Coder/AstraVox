@@ -21,6 +21,9 @@ const (
 
 type metrics struct {
 	SeriesMS                                      []*float64
+	PeerFinished, FinishConfirmed                 bool
+	IncomingLossPct                               *float64 `json:",omitempty"`
+	ElapsedMS                                     int64
 	Sent, Replies, Received, Duplicate, Reordered int
 	MinMS, MeanMS, P50MS, P95MS, MaxMS, JitterMS  float64
 	LossPct                                       *float64 `json:",omitempty"`
@@ -57,6 +60,10 @@ func (s *samples) snapshot(final bool) metrics {
 	if final && m.Sent > 0 {
 		loss := 100 * float64(m.Sent-m.Replies) / float64(m.Sent)
 		m.LossPct = &loss
+		if m.PeerFinished {
+			incoming := 100 * float64(len(s.received)-m.Received) / float64(len(s.received))
+			m.IncomingLossPct = &incoming
+		}
 	}
 	if m.Replies == 0 {
 		return m
@@ -96,10 +103,10 @@ func (s *samples) snapshot(final bool) metrics {
 // stale sessions from being counted as replies. No voice or file content.
 type key [32]byte
 
-func derive(a, b card) key { return sha256.Sum256([]byte("AVP1/" + a.Password + "/" + b.Password)) }
+func derive(a, b card) key { return sha256.Sum256([]byte("AVP2/" + a.Password + "/" + b.Password)) }
 func packet(k key, kind byte, seq int) []byte {
 	p := make([]byte, packetBytes)
-	copy(p, "AVP1")
+	copy(p, "AVP2")
 	p[4] = kind
 	binary.BigEndian.PutUint32(p[5:9], uint32(seq))
 	mac := hmac.New(sha256.New, k[:])
@@ -115,7 +122,7 @@ type event struct {
 }
 
 func parse(k key, p []byte, n int) (event, bool) {
-	if len(p) != packetBytes || string(p[:4]) != "AVP1" {
+	if len(p) != packetBytes || string(p[:4]) != "AVP2" {
 		return event{}, false
 	}
 	seq := int(binary.BigEndian.Uint32(p[5:9]))
@@ -158,7 +165,7 @@ func measure(ctx context.Context, c net.Conn, local, remote card, n int, report 
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
 	var finish <-chan time.Time
-	var lastHello, lastResponse, timeReported time.Time
+	var lastHello, lastResponse, timeReported, lastFinish, lastAck time.Time
 	active := false
 	for {
 		select {
@@ -175,6 +182,18 @@ func measure(ctx context.Context, c net.Conn, local, remote card, n int, report 
 						return s.snapshot(false), err
 					}
 					lastResponse = e.at
+				}
+			case 'F':
+				s.m.PeerFinished = true
+				if e.at.Sub(lastAck) > 50*time.Millisecond {
+					if err := send('E', 0); err != nil {
+						return s.snapshot(false), err
+					}
+					lastAck = e.at
+				}
+			case 'E':
+				if s.m.Sent == n {
+					s.m.FinishConfirmed = true
 				}
 			case 'R':
 				active = true
@@ -210,7 +229,17 @@ func measure(ctx context.Context, c net.Conn, local, remote card, n int, report 
 					return s.snapshot(false), err
 				}
 				s.m.Sent++
-				if s.m.Sent == n {
+			}
+			s.m.ElapsedMS = now.Sub(start).Milliseconds()
+			// Neither side drains while the other peer is still sending.
+			if s.m.Sent == n {
+				if !s.m.FinishConfirmed && now.Sub(lastFinish) >= 100*time.Millisecond {
+					if err := send('F', 0); err != nil {
+						return s.snapshot(false), err
+					}
+					lastFinish = now
+				}
+				if finish == nil && s.m.PeerFinished && s.m.FinishConfirmed {
 					finish = time.After(drain)
 				}
 			}

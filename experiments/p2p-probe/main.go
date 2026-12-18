@@ -29,6 +29,13 @@ const defaultSTUN = "stun.cloudflare.com:3478"
 
 type result struct {
 	Version, Stage, Mode, Session, Path, Message string
+	Reason                                       string
+	Network                                      networkInfo
+	ICE                                          iceReport
+	RefreshSent                                  int32
+	WaitMS                                       float64
+	ConnectUTC                                   *time.Time `json:",omitempty"`
+	FinishedUTC                                  *time.Time `json:",omitempty"`
 	StartedUTC                                   time.Time
 	Local, Peer                                  counts
 	GatherMS, ConnectMS                          float64
@@ -50,12 +57,14 @@ type session struct {
 
 func (s *session) view() snapshot          { s.mu.Lock(); defer s.mu.Unlock(); return s.state }
 func (s *session) update(fn func(*result)) { s.mu.Lock(); defer s.mu.Unlock(); fn(&s.state.Result) }
-func (s *session) fail(msg string) {
+func (s *session) fail(reason, msg string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.state.Code = ""
 	s.state.Result.Stage = "failed"
 	s.state.Result.Message = msg
+	s.state.Result.Reason = reason
+	s.state.Result.FinishedUTC = utc()
 }
 func (s *session) join(code string) error {
 	s.mu.Lock()
@@ -71,15 +80,39 @@ func (s *session) join(code string) error {
 	s.peer <- peer
 	return nil
 }
+func utc() *time.Time { t := time.Now().UTC(); return &t }
 func (s *session) run(ctx context.Context, mode, server string) {
 	start := time.Now()
-
+	ctx, end := context.WithCancel(ctx)
+	defer end()
+	ready := make(chan struct{})
+	go func() {
+		defer close(ready)
+		limits, cancel := context.WithTimeout(ctx, 11*time.Second)
+		defer cancel()
+		netInfo := diagnose(limits, mode, server)
+		s.update(func(r *result) { r.Network = netInfo })
+	}()
+	if mode == "diagnose" {
+		<-ready
+		s.update(func(r *result) {
+			r.GatherMS = ms(time.Since(start))
+			r.Stage = "done"
+			r.FinishedUTC = utc()
+			r.Target = 0
+		})
+		return
+	}
+	keep, release := context.WithCancel(ctx)
+	defer release()
+	var live refreshNet
 	gathering, stop := context.WithTimeout(ctx, 10*time.Second)
-	a, local, err := gather(gathering, server, mode)
+	a, local, err := gatherLive(gathering, keep, server, mode, &live)
 	stop()
 	s.update(func(r *result) { r.GatherMS = ms(time.Since(start)) })
 	if err != nil {
-		s.fail("未能收集地址，请检查网卡或尝试关闭 STUN。")
+		<-ready
+		s.fail("gather-failed", "未能收集可用地址，请检查所选协议、网卡和 STUN。")
 		return
 	}
 	defer a.Close()
@@ -87,11 +120,13 @@ func (s *session) run(ctx context.Context, mode, server string) {
 		local.Hosts = nil
 	}
 	if local.counts() == (counts{}) {
-		s.fail("没有取得公网映射，请检查 STUN 与 UDP，或改用自动模式。")
+		<-ready
+		s.fail("no-mapping", "没有取得公网映射，请检查 STUN 与 UDP，或改用自动模式。")
 		return
 	}
 	s.mu.Lock()
 	s.state.Result.Stage = "waiting"
+	waiting := time.Now()
 	s.state.Result.Local = local.counts()
 	s.user = local.User
 	s.state.Code = local.encode()
@@ -101,7 +136,7 @@ func (s *session) run(ctx context.Context, mode, server string) {
 	case <-ctx.Done():
 		return
 	case <-time.After(2 * time.Minute):
-		s.fail("连接码已过期，请双方重新生成。")
+		s.fail("expired", "连接码已过期，请双方重新生成。")
 		return
 	case peer = <-s.peer:
 	}
@@ -110,14 +145,49 @@ func (s *session) run(ctx context.Context, mode, server string) {
 		first, second = second, first
 	}
 	id := sha256.Sum256([]byte(first + second))
-	s.update(func(r *result) { r.Peer = peer.counts(); r.Session = hex.EncodeToString(id[:6]) })
+	s.update(func(r *result) {
+		r.Peer = peer.counts()
+		r.Session = hex.EncodeToString(id[:6])
+		r.WaitMS = ms(time.Since(waiting))
+		r.ConnectUTC = utc()
+	})
 	start = time.Now()
 	connecting, stop := context.WithTimeout(ctx, 40*time.Second)
+	watchDone := make(chan struct{})
+	snapshotChecks := func() {
+		checks := iceStats(a)
+		s.update(func(r *result) { r.ICE = checks; r.RefreshSent = live.sent.Load(); r.ConnectMS = ms(time.Since(start)) })
+	}
+	go func() {
+		defer close(watchDone)
+		tick := time.NewTicker(time.Second)
+		defer tick.Stop()
+		for {
+			select {
+			case <-connecting.Done():
+				return
+			case <-tick.C:
+				snapshotChecks()
+			}
+		}
+	}()
 	conn, path, err := connect(connecting, a, local, peer)
+	timedOut := connecting.Err() == context.DeadlineExceeded
 	stop()
-	s.update(func(r *result) { r.ConnectMS = ms(time.Since(start)); r.Path = path })
+	release()
+	<-watchDone
+	snapshotChecks()
+	s.update(func(r *result) { r.Path = path })
 	if err != nil {
-		s.fail("未建立 UDP 直连。请确认双方都已点击连接，重新交换新码，检查 UDP、防火墙或换一个网络。")
+		<-ready
+		reason, msg := s.view().Result.ICE.explanation()
+		if timedOut {
+			msg = "连接检查超时。" + msg
+		} else {
+			reason = "ice-error"
+			msg = "ICE 建连出错，请重新交换连接码。"
+		}
+		s.fail(reason, msg)
 		return
 	}
 	s.mu.Lock()
@@ -130,10 +200,11 @@ func (s *session) run(ctx context.Context, mode, server string) {
 	m, err := measure(testing, conn, local, peer, probes, publish)
 	if err != nil {
 		publish(m)
-		s.fail("直连后双向探测未完成，请确认对方仍在运行并检查网络。")
+		<-ready
+		s.fail("measurement-incomplete", "直连成功，但双向采样或收尾未完成，本轮不计算完整丢包率。")
 		return
 	}
-	s.update(func(r *result) { r.metrics = m; r.Stage = "done" })
+	s.update(func(r *result) { r.metrics = m; r.Stage = "done"; r.FinishedUTC = utc() })
 }
 
 type app struct {
@@ -179,14 +250,14 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch r.URL.Path {
 	case "/start":
 		mode := string(body)
-		if mode != "auto" && mode != "direct" && mode != "mapped" && mode != "loop" {
+		if mode != "auto" && mode != "direct" && mode != "mapped" && mode != "loop" && mode != "v4" && mode != "v6" && mode != "diagnose" {
 			http.Error(w, "无效模式", 400)
 			return
 		}
 		a.clear()
 		ctx, cancel := context.WithCancel(context.Background())
 		s := &session{cancel: cancel, peer: make(chan card, 1), state: snapshot{Server: a.server, Result: result{
-			Version: "AVP1", StartedUTC: time.Now().UTC(), Stage: "gathering", Mode: mode, Target: probes, IntervalMS: int(interval.Milliseconds()), PacketBytes: packetBytes}}}
+			Version: "AVP2", StartedUTC: time.Now().UTC(), Stage: "gathering", Mode: mode, Target: probes, IntervalMS: int(interval.Milliseconds()), PacketBytes: packetBytes}}}
 		a.current = s
 		go s.run(ctx, mode, a.server)
 	case "/connect":
@@ -217,7 +288,7 @@ func (a *app) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	stun := flag.String("stun", defaultSTUN, "UDP STUN host:port")
+	stun := flag.String("stun", defaultSTUN+","+secondSTUN, "one or two comma-separated UDP STUN host:port endpoints")
 	noBrowser := flag.Bool("no-browser", false, "print local URL only")
 	flag.Parse()
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")

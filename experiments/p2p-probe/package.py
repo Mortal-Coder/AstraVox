@@ -8,7 +8,7 @@ import zipfile
 
 here = Path(__file__).resolve().parent
 repo = here.parents[1]
-dest = repo / "dist" / "probe" / "AstraVox-P2P-Probe-Win64.zip"
+dest = repo / "dist" / "probe" / "AstraVox-P2P-Probe-v0.2-Win64.zip"
 dest.parent.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory() as tmp:
     exe = Path(tmp) / "AstraVox-Probe.exe"
