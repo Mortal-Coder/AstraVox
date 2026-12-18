@@ -31,7 +31,7 @@ func TestWindowsServiceLifecycle(t *testing.T) {
 		}
 		t.Fatal("expected no existing service", e)
 	}
-	dir := filepath.Join(t.TempDir(), "星语 Server")
+	dir := filepath.Join(t.TempDir(), "星语 Server !")
 	if err = os.Mkdir(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,11 @@ func TestWindowsServiceLifecycle(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	defer service.Close()
+	defer func() {
+		if service != nil {
+			service.Close()
+		}
+	}()
 	s := controller{service}
 	cfg, e := s.Config()
 	if e != nil || cfg.StartType != mgr.StartAutomatic || !strings.EqualFold(cfg.ServiceStartName, `NT AUTHORITY\LocalService`) {
@@ -140,12 +144,28 @@ func TestWindowsServiceLifecycle(t *testing.T) {
 		}
 		verify(true)
 	}
-	call("stop")
-	testUpgradeScript(t, dir)
-	verify(false)
-	call("start")
-	verify(true)
+	// Test the batch entry points with both initial states. They must only
+	// stop an active service after the package is verified.
+	for _, live := range []bool{false, true} {
+		call("stop")
+		testUpgradeScript(t, dir, s, live, verify)
+		verify(true)
+	}
+	if err := service.Close(); err != nil {
+		t.Fatal(err)
+	}
+	service = nil // release our handle so SCM can finish deleting the service
 	call("uninstall")
+	if remaining, err := m.OpenService(serviceName); !errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+		if remaining != nil {
+			remaining.Close()
+		}
+		t.Fatal("service still registered", err)
+	}
+	call("uninstall")
+	if !bytes.HasPrefix(read(filepath.Join("chat-data", "chat.db")), []byte("SQLite format 3")) {
+		t.Fatal("uninstall removed chat database")
+	}
 	if !bytes.Equal(secret, read("server.json")) || !bytes.Equal(invite, read("invite.txt")) {
 		t.Fatal("uninstall removed room data")
 	}

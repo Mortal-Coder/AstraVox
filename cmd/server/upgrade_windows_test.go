@@ -45,12 +45,27 @@ func (f fixtureRelease) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func TestMain(m *testing.M) {
-	if len(os.Args) == 2 && (os.Args[1] == "upgrade" || os.Args[1] == "check") && os.Getenv("ASTRAVOX_TEST_SCM") == "1" {
+	// The SCM starts our temporary fixture binary in its own environment.
+	if len(os.Args) == 2 && os.Args[1] == "service" {
+		main()
+		return
+	}
+	if len(os.Args) == 2 && os.Getenv("ASTRAVOX_TEST_SCM") == "1" {
+		switch os.Args[1] {
+		case "start", "install", "stop", "uninstall":
+			main()
+			return
+		case "upgrade", "check":
+		default:
+			os.Exit(m.Run())
+		}
 		data, err := os.ReadFile(os.Getenv("ASTRAVOX_FIXTURE_ZIP"))
 		if err != nil {
 			panic(err)
 		}
-		installedVersion = "0.1.0"
+		if os.Getenv("ASTRAVOX_FIXTURE_CURRENT") != "1" {
+			installedVersion = "0.1.0"
+		}
 		http.DefaultTransport = fixtureRelease{data}
 		main()
 		return
@@ -58,7 +73,7 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-func testUpgradeScript(t *testing.T, dir string) {
+func testUpgradeScript(t *testing.T, dir string, s controller, live bool, verify func(bool)) {
 	t.Helper()
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
@@ -98,23 +113,60 @@ func testUpgradeScript(t *testing.T, dir string) {
 	if err = os.WriteFile(exeName, old, 0700); err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range []string{"upgrade.bat check", "upgrade.bat"} {
-		cmd := exec.Command("cmd.exe", "/d", "/c", args)
-		out, e := cmd.CombinedOutput()
-		t.Log(args, string(out))
-		if e != nil {
-			t.Fatal(e)
-		}
-		want := actual
-		if args == "upgrade.bat check" {
-			want = old
-		}
-		got, e := os.ReadFile(exeName)
-		if e != nil || !bytes.Equal(got, want) {
-			t.Fatal("wrong server after", args, e)
+	if live {
+		if err := s.setRunning(true); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if folders, _ := filepath.Glob(".astravox-update-*"); len(folders) > 0 {
-		t.Fatal("updater still present")
+	run := func(args string, success bool) {
+		t.Helper()
+		cmd := exec.Command("cmd.exe", "/d", "/c", args)
+		out, e := cmd.CombinedOutput()
+		t.Log("initially running", live, args, string(out))
+		if (e == nil) != success {
+			t.Fatal("unexpected exit status", args, e)
+		}
+		if folders, _ := filepath.Glob(".astravox-update-*"); len(folders) > 0 {
+			t.Fatal("updater still present")
+		}
+	}
+	initial, err := s.Query()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run("upgrade.bat check", true)
+	verify(live)
+	t.Setenv("ASTRAVOX_FIXTURE_CURRENT", "1")
+	run("upgrade.bat", true)
+	verify(live)
+	t.Setenv("ASTRAVOX_FIXTURE_CURRENT", "0")
+	if err := os.WriteFile(archive, []byte("not a zip"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	run("upgrade.bat", false)
+	verify(live)
+	after, err := s.Query()
+	if err != nil || initial.ProcessId != after.ProcessId {
+		t.Fatal("checks or bad archive restarted the server", err)
+	}
+	if got, e := os.ReadFile(exeName); e != nil || !bytes.Equal(got, old) {
+		t.Fatal("unexpected replacement", e)
+	}
+	if err := os.WriteFile(archive, buf.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if !live {
+		// Simulate the first upgrade from a server without a chat database.
+		if err := os.Rename("chat-data", "fixture-previous-chat"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("upgrade.bat", true)
+	verify(true)
+	if _, err := os.Stat(filepath.Join("chat-data", "chat.db")); err != nil {
+		t.Fatal(err)
+	}
+	if got, e := os.ReadFile(exeName); e != nil || !bytes.Equal(got, actual) {
+		t.Fatal("upgrade did not install the expected binary", e)
 	}
 }
