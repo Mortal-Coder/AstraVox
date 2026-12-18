@@ -47,8 +47,9 @@ def verify(group,muted=None):
     for name,page in group.items():
         expect={k:(0 if k==muted else tones[k]) for k in group if k!=name}
         wait(page,f"attempt?.live && $('count').textContent==='{len(group)} / 4'")
+        assert page.evaluate("outputs.slice(capacity-1).every(el=>el.srcObject===null)")
         for _ in range(55):
-            readings=page.evaluate("""()=>outputs.map((el,i)=>{
+            readings=page.evaluate("""()=>outputs.slice(0,capacity-1).map((el,i)=>{
               const meter=attempt.tracks[i]?.meter;
               if(!meter||!el.srcObject||el.paused)return null;
               meter.smoothingTimeConstant=0;

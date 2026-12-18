@@ -50,18 +50,24 @@ type Member struct {
 }
 
 type Msg struct {
-	Profiles bool     `json:"profiles,omitempty"`
-	Slot     int      `json:"slot,omitempty"`
-	Avatar   string   `json:"avatar,omitempty"`
-	Capacity int      `json:"capacity,omitempty"`
-	Peers    []Member `json:"peers,omitempty"`
-	Type     string   `json:"type"`
-	Code     string   `json:"code,omitempty"`
-	SDP      string   `json:"sdp,omitempty"`
-	Name     string   `json:"name,omitempty"`
-	Muted    bool     `json:"muted,omitempty"`
-	Invite   string   `json:"invite,omitempty"`
-	Remember bool     `json:"remember,omitempty"`
+	Chat      bool     `json:"chat,omitempty"`
+	ChatPeers int      `json:"chatPeers,omitempty"`
+	Text      string   `json:"text,omitempty"`
+	TeamCode  bool     `json:"teamCode,omitempty"`
+	Self      bool     `json:"self,omitempty"`
+	ChatID    uint32   `json:"chatID,omitempty"`
+	Profiles  bool     `json:"profiles,omitempty"`
+	Slot      int      `json:"slot,omitempty"`
+	Avatar    string   `json:"avatar,omitempty"`
+	Capacity  int      `json:"capacity,omitempty"`
+	Peers     []Member `json:"peers,omitempty"`
+	Type      string   `json:"type"`
+	Code      string   `json:"code,omitempty"`
+	SDP       string   `json:"sdp,omitempty"`
+	Name      string   `json:"name,omitempty"`
+	Muted     bool     `json:"muted,omitempty"`
+	Invite    string   `json:"invite,omitempty"`
+	Remember  bool     `json:"remember,omitempty"`
 }
 
 func Write(c *websocket.Conn, m Msg) error {

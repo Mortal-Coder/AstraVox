@@ -33,6 +33,7 @@ type Room struct {
 	capacity int
 }
 type Peer struct {
+	chat     bool
 	profiles bool
 	avatar   string
 	ws       *websocket.Conn
@@ -191,6 +192,9 @@ func (r *Room) notifyLocked() {
 		event := shared.Msg{Type: "peer", Capacity: r.capacity}
 		for other, active := range r.members {
 			if active && other != p {
+				if p.chat && other.chat {
+					event.ChatPeers++
+				}
 				if r.capacity == 2 {
 					// Keep the original wire representation for older two-seat clients.
 					event.Name = other.name
@@ -218,7 +222,7 @@ func (r *Room) serve(ws *websocket.Conn) {
 		shared.Write(ws, shared.Msg{Type: "error", Code: "offer"})
 		return
 	}
-	p := &Peer{profiles: hello.Profiles, source: new(byte), ws: ws, name: name, muted: hello.Muted, events: make(chan shared.Msg, eventBacklog)}
+	p := &Peer{chat: hello.Chat, profiles: hello.Profiles, source: new(byte), ws: ws, name: name, muted: hello.Muted, events: make(chan shared.Msg, eventBacklog)}
 	if code := r.reserve(p, capacity); code != "" {
 		shared.Write(ws, shared.Msg{Type: "error", Code: code})
 		return
@@ -314,9 +318,22 @@ func (r *Room) serve(ws *websocket.Conn) {
 	}()
 	budget := rate.NewLimiter(8, 20)
 	avatars := rate.NewLimiter(1, 3)
+	chats := rate.NewLimiter(1, 4)
+	chatFlood := rate.NewLimiter(8, 20)
 	for {
 		m, e := shared.Read(ws, 18*time.Second)
-		if e != nil || !budget.Allow() {
+		if e != nil {
+			return
+		}
+		// Separate chat from the existing mute / ping budget, including PTT bursts.
+		if m.Type == "chat" && p.chat {
+			if !chatFlood.Allow() {
+				return
+			}
+			r.chatMessage(p, m, chats.Allow())
+			continue
+		}
+		if !budget.Allow() {
 			return
 		}
 		switch m.Type {
@@ -363,5 +380,5 @@ func answer(pc *webrtc.PeerConnection, ws *websocket.Conn, sdp string) error {
 	if desc == nil || !strings.Contains(desc.SDP, "a=candidate:") {
 		return fmt.Errorf("no interface")
 	}
-	return shared.Write(ws, shared.Msg{Type: "answer", Profiles: true, SDP: desc.SDP})
+	return shared.Write(ws, shared.Msg{Type: "answer", Chat: true, Profiles: true, SDP: desc.SDP})
 }

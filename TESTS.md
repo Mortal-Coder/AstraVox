@@ -1,3 +1,12 @@
+# 客户端 1.7.0 与服务端 1.5.0 · 2026-12-18
+
+在 Linux 上使用 Go 1.26.12、Python Playwright、Chromium 和模拟麦克风，依次运行各脚本。它们使用同一个回环服务端口，不能同时启动。可设环境变量 `CHROMIUM` 指定浏览器路径。
+
+- `go test ./...` 和 `go test -race ./cmd/server ./cmd/client ./internal/shared` 覆盖消息校验、身份绑定、限速拒绝、名册、慢接收方和新旧版本混用。运行 `go vet ./...` 并在 Windows amd64 目标下再次执行。
+- `python3 tests/chat.py` 覆盖双人收发、未读、两类邀请码复制、输入法合成事件、多行纯文本、按键发言焦点、静音和离房清空。可将 `DUO_OLD_CLIENT` 和 `DUO_OLD_SERVER` 指向从 v1.6.3 标签编译出的 Linux 客户端及服务端，分别检查四人混合房和旧服务端兼容性。可将 `CHAT_PREVIEW` 设为 PNG 输出路径。
+- `python3 tests/smoke.py`、`python3 tests/squad.py`、`python3 tests/five.py` 用于语音回归。四人房只读三路远端音轨并核对闲置的第四路，五人脚本检查聊天、重新连接后无消息回放和房间切换。
+- Windows 实机待验收。请检查 WebView2 中文输入法、剪贴板、按键发言、Windows 服务启停、旧配置保留和公网语音质量。
+
 # 客户端 1.6.0 与服务端 1.4.0 · 2026-12-17
 
 - `go test ./...` 在 Windows、Go 1.26.12 下通过。新增用例覆盖五人容量、五人名册槽位、第六人满房、模式不符、中间席位补位、清空后切换、五人 SDP 布局和 `cat4` 头像白名单。

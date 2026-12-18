@@ -1,0 +1,42 @@
+.sideTabs,.chatActions,.chatMeta{display:flex;align-items:center;gap:12px}
+.sideTabs button{position:relative;font-size:14px;font-weight:600;color:var(--muted);height:28px;white-space:nowrap}
+.sideTabs button:is(:hover,[aria-pressed=true]){color:var(--ink)}
+.sideTabs button[aria-pressed=true]::after{content:"";position:absolute;bottom:-4px;width:22px;height:3px;background:var(--mint);border-radius:3px}
+#chatBadge{position:absolute;top:-7px;right:-11px;padding:1px 4px;min-width:16px;border-radius:10px;font:600 11px/14px "Segoe UI",sans-serif;background:var(--mint);color:var(--onMint)}
+#sidePanel.chatting{justify-content:flex-start;min-height:0;min-width:0}
+#sidePanel.chatting>:is(.source,.fx),.chatting :is(#test,#ear){display:none}
+#chatPanel{display:flex;flex-direction:column;flex:1;min-height:0;gap:10px}
+#chatInfo,#chatEmpty,#chatSize,.chatMeta{color:var(--muted);font-size:12px}
+#chatNotice,#chatSize.invalid{color:var(--red);font-size:12px}
+.chatHistory{position:relative;flex:1;min-height:140px;border-top:1px solid var(--border)}
+#chatList,#chatEmpty{position:absolute;inset:0}
+#chatList{overflow:auto;overflow-x:hidden;padding:12px 4px 4px 0;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+#chatEmpty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;pointer-events:none}
+#chatEmpty svg{width:34px;fill:none;stroke:var(--mint);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-bottom:6px}
+#chatEmpty strong{color:var(--soft);font-size:14px}
+#chatLatest{position:absolute;bottom:5px;left:50%;transform:translateX(-50%);border-radius:20px;background:var(--mint);color:var(--onMint);padding:6px 12px;font-size:12px}
+.chatRow{display:flex;flex-direction:column;align-items:flex-start;gap:5px}
+.chatRow+.chatRow{margin-top:14px}
+.chatRow.mine{align-items:flex-end}
+.chatMeta{max-width:100%;gap:8px;font-variant-numeric:tabular-nums}
+.chatMeta strong{color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chatBubble{max-width:94%;padding:9px 12px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:4px 10px;background:var(--elevated);border-radius:4px 12px 12px}
+.mine .chatBubble{background:var(--active);border-radius:12px 4px 12px 12px}
+.chatBubble button{color:var(--mint);font-size:12px;min-height:21px}
+.chatBubble button:hover{text-decoration:underline}
+.chatText{user-select:text;cursor:text;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.codeRow .chatBubble{width:94%;border:1px solid var(--edge);padding:11px 12px}
+.codeRow small{grid-column:1/-1;color:var(--mint);font-size:11px;font-weight:600}
+.codeRow .chatText{font:600 16px/1.5 Consolas,monospace}
+#chatComposer{border:1px solid var(--edge);border-radius:12px;padding:10px;background:var(--control)}
+#chatComposer:focus-within{border-color:var(--mint)}
+#chatInput{width:100%;display:block;padding:0 2px;resize:none;color:inherit;font:inherit;line-height:1.5;background:transparent;outline:none;border:0;user-select:text}
+#chatInput::placeholder{color:var(--hint)}
+.chatActions{margin-top:8px;font-size:12px;gap:8px}
+.chatActions button{height:30px;padding:0 11px;border-radius:8px;font-weight:600}
+#teamCode{color:var(--soft);background:var(--elevated);gap:4px}
+#teamCode[aria-pressed=true]{background:var(--active);color:var(--mint);box-shadow:inset 0 0 0 1px var(--mint)}
+#chatSize{margin-left:auto;font-size:11px}
+#chatSend{color:var(--onMint);background:var(--mint);min-width:55px}
+@media(max-width:710px){#sidePanel.chatting{height:470px}}
+#copyRoom{font-size:12px;color:var(--mint);margin:0 auto 0 14px}

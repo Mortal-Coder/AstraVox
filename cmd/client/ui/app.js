@@ -65,6 +65,7 @@ for(const [id,n] of MODE_BUTTONS){
   };
 }
 function setRoster(m){
+  if(attempt)attempt.chatPeers=m.chatPeers||0;
   const next=[];
   if(capacity===2){
     if(m.name)next[0]={name:m.name,muted:!!m.muted};
@@ -98,7 +99,7 @@ binding.value=localStorage.talkKey||'F8';
 if(!binding.value)binding.value='F8';
 $('minTray').checked=localStorage.minTray!=='false';
 function canWatch(){
-  return ready && ptt && !muted && !acquiring && (testing || (attempt?.live && hasPeer()));
+  return !roomChat.typing() && ready && ptt && !muted && !acquiring && (testing || (attempt?.live && hasPeer()));
 }
 function blocked(){return muted || (ptt && (!held || Date.now()>=lease || !canWatch()))}
 function resetHold(){
@@ -219,7 +220,7 @@ function controls(){
   ctrl.onclose=()=>{stopPreview();ready=false;leave(errors.bridge)};
 }
 function render(){
-  syncMic();desktopState();publishUpdate();
+  syncMic();desktopState();publishUpdate();roomChat.render();
   const live=!!attempt?.live;
   for(const id of ['input',...effects])$(id).disabled=acquiring||!!$(id).title;
   const multi=capacity>2;
@@ -415,7 +416,7 @@ setInterval(()=>{
 },95);
 
 function clearCall(){
-  const old=attempt;attempt=null;
+  const old=attempt;attempt=null;roomChat.reset();
   if(old){
     clearTimeout(old.timeout);clearTimeout(old.drop);
     old.pc.close();old.ws.close();old.tracks.forEach(t=>t.src.disconnect());
@@ -455,11 +456,13 @@ async function connect(){
     if(m.type==='error'){retry(a,m.code);return}
     if(m.type==='storage')hint(errors.storage,true);
     if(m.type==='peer')setRoster(m);
+    if(m.type==='chat'||m.type==='chatError')roomChat.receive(m);
     if(m.type==='avatar'){
       const p=peers[m.slot??0];
       if(p&&p.name===m.name){p.avatar=m.avatar||'';paintSeats()}
     }
     if(m.type==='answer'){
+      a.chat=m.chat===true;
       a.profiles=!!m.profiles;publishAvatar();
       a.answered=true;
       try{await pc.setRemoteDescription({type:'answer',sdp:m.sdp})}
@@ -511,7 +514,7 @@ async function connect(){
       await pc.setLocalDescription(offer);
       if(attempt!==a)return;
       // ICE Lite server responds to client checks. No client candidates need signaling.
-      a.closed=blocked();send(ws,{type:'offer',profiles:true,sdp:offer.sdp,muted:a.closed,...session.info});a.sent=true;
+      a.closed=blocked();send(ws,{type:'offer',chat:true,profiles:true,sdp:offer.sdp,muted:a.closed,...session.info});a.sent=true;
     }catch{retry(a,'offer')}
   };
 }
@@ -550,4 +553,4 @@ document.addEventListener('pointerdown',()=>{for(const el of outputs)if(el.pause
 window.addEventListener('pagehide',()=>{leave();ctrl?.close()});
 navigator.mediaDevices.ondevicechange=()=>{monitor(false);devices().then(sink).catch(()=>{})};
 $('cancelAuto').onclick=cancelAuto;
-initGame();featureControls();devices().catch(()=>{});render();updateVolumes();controls();
+roomChat.init();initGame();featureControls();devices().catch(()=>{});render();updateVolumes();controls();

@@ -66,8 +66,8 @@ def verify(group,muted=None):
         else:raise AssertionError((name,expect,readings,errors))
         print(name,readings)
 
-def join(page):
-    page.click('#five')
+def join(page,mode='five'):
+    page.click('#'+mode)
     page.click('#join')
     wait(page,'!!attempt?.live')
     assert page.is_disabled('#duo') and page.is_disabled('#squad') and page.is_disabled('#five')
@@ -94,6 +94,14 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
     assert a.get_attribute('#five','aria-pressed')=='true'
     assert a.inner_text('#count')=='0 / 5' and '1.4.0' in a.inner_text('#message')
     for page in group.values():join(page)
+    wait(a,"attempt.chatPeers===4")
+    a.click('#chatTab')
+    a.fill('#chatInput','五排 00023')
+    a.press('#chatInput','Enter')
+    for page in group.values():
+        wait(page,"document.querySelector('.chatText')?.textContent==='五排 00023'")
+    a.click('#soundTab')
+    print('PASS five-way chat')
     wait(a,"localStorage.lastCapacity==='5'")
     assert a.evaluate("[savedCapacity('2'),savedCapacity('4'),savedCapacity('5'),savedCapacity('x')].join(',')")=='2,4,5,2'
     verify(group)
@@ -167,14 +175,15 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
     server=start(tmp/'server')
     for page in group.values():wait(page,"attempt?.live&&peers.filter(Boolean).length===4",25)
     verify(group)
-    print('PASS reconnect after server restart')
+    assert all(page.locator('.chatText').count()==0 for page in group.values())
+    print('PASS reconnect after server restart with no chat replay')
 
     for page in group.values():leave(page)
     time.sleep(.35)
-    a.click('#squad');join(a)
+    join(a,'squad')
     c.click('#join');wait(c,"!session&&$('message').textContent===errors.room4")
     leave(a)
-    a.click('#duo');join(a)
+    join(a,'duo')
     wait(a,"$('count').textContent==='1 / 2'")
     leave(a)
     assert not errors,errors

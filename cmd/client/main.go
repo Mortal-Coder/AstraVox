@@ -204,7 +204,8 @@ func call(local *websocket.Conn) {
 	}
 	done := make(chan struct{})
 	defer close(done)
-	go relayMute(local, remote, hello.Muted, done)
+	var chatEnabled atomic.Bool
+	go relayControls(local, remote, hello.Muted, done, &chatEnabled)
 	go func() {
 		tick := time.NewTicker(4 * time.Second)
 		defer tick.Stop()
@@ -227,10 +228,18 @@ func call(local *websocket.Conn) {
 		}
 		switch m.Type {
 		case "answer":
+			chatEnabled.Store(hello.Chat && m.Chat)
 			if remember && saveInvite(inv.String()) != nil {
 				shared.Write(local, shared.Msg{Type: "storage"})
 			}
 		case "error", "peer":
+		case "chat", "chatError":
+			if !chatEnabled.Load() {
+				continue
+			}
+			if m.Type == "chat" && !shared.ValidChat(m.Text, m.TeamCode) {
+				continue
+			}
 		case "avatar":
 			if !shared.ValidAvatar(m.Avatar) {
 				continue
@@ -251,7 +260,7 @@ func call(local *websocket.Conn) {
 
 // Rapid key taps must not exhaust v1.0's signaling budget. Local audio gates
 // immediately. In a burst, only the newest mute indicator needs to travel.
-func relayMute(local, remote *websocket.Conn, initial bool, done <-chan struct{}) {
+func relayControls(local, remote *websocket.Conn, initial bool, done <-chan struct{}, chatEnabled *atomic.Bool) {
 	defer remote.CloseNow()
 	var latest atomic.Bool
 	latest.Store(initial)
@@ -290,6 +299,16 @@ func relayMute(local, remote *websocket.Conn, initial bool, done <-chan struct{}
 		m, err := shared.Read(local, 24*time.Hour)
 		if err != nil {
 			return
+		}
+		if m.Type == "chat" {
+			// Older servers close on unknown messages. Never forward without their opt-in.
+			if !chatEnabled.Load() || !shared.ValidChat(m.Text, m.TeamCode) {
+				continue
+			}
+			if shared.Write(remote, shared.Msg{Type: "chat", Text: m.Text, TeamCode: m.TeamCode, ChatID: m.ChatID}) != nil {
+				return
+			}
+			continue
 		}
 		if m.Type == "avatar" {
 			if shared.ValidAvatar(m.Avatar) && shared.Write(remote, shared.Msg{Type: "avatar", Avatar: m.Avatar}) != nil {
