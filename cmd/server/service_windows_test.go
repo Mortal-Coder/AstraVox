@@ -119,8 +119,10 @@ func TestWindowsServiceLifecycle(t *testing.T) {
 	call("stop")
 	call("start")
 	verify(true)
-	call("restart")
-	verify(true)
+	for i := 0; i < 5; i++ {
+		call("restart")
+		verify(true)
+	}
 	call("install")
 	verify(true)
 	// Exercise a live replacement, then induce a real SCM restart failure.

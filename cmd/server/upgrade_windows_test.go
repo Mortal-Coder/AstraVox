@@ -26,7 +26,7 @@ func (f fixtureRelease) RoundTrip(r *http.Request) (*http.Response, error) {
 		return nil, errors.New("Gitee unavailable in the lifecycle fixture")
 	}
 	resp := &http.Response{Request: r, Header: make(http.Header), StatusCode: 200}
-	base := releaseBase + "download/v1.5.1/"
+	base := releaseBase + "download/v1.8.1/"
 	name := "Duo-Server-v" + duo.ServerVersion() + "-Win64.zip"
 	var data []byte
 	switch r.URL.String() {

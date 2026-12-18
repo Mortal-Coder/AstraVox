@@ -69,7 +69,10 @@ func (v voiceService) Execute(_ []string, requests <-chan svc.ChangeRequest, sta
 
 type controller struct{ *mgr.Service }
 
-func (s controller) stable() (svc.State, error) {
+// A successful Control/Start can return before the SCM publishes the pending
+// state. Only accept the requested state after a command. Zero means a query
+// with no outstanding command, where either stable state is acceptable.
+func (s controller) waitForState(target svc.State) (svc.State, error) {
 	deadline := time.Now().Add(25 * time.Second)
 	for {
 		st, err := s.Query()
@@ -78,7 +81,12 @@ func (s controller) stable() (svc.State, error) {
 		}
 		switch st.State {
 		case svc.Running, svc.Stopped:
-			return st.State, nil
+			if target == 0 || st.State == target {
+				return st.State, nil
+			}
+			if st.State == svc.Stopped && (st.Win32ExitCode != 0 || st.ServiceSpecificExitCode != 0) {
+				return 0, fmt.Errorf("服务启动失败，请检查端口、配置和 server.log (Windows %d, service %d)", st.Win32ExitCode, st.ServiceSpecificExitCode)
+			}
 		case svc.StartPending, svc.StopPending:
 		default:
 			return 0, fmt.Errorf("无法处理服务状态 %d", st.State)
@@ -90,7 +98,7 @@ func (s controller) stable() (svc.State, error) {
 	}
 }
 func (s controller) running() (bool, error) {
-	state, err := s.stable()
+	state, err := s.waitForState(0)
 	return state == svc.Running, err
 }
 func (s controller) setRunning(want bool) error {
@@ -99,7 +107,9 @@ func (s controller) setRunning(want bool) error {
 		return err
 	}
 	if current != want {
+		target := svc.Stopped
 		if want {
+			target = svc.Running
 			err = s.Start()
 		} else {
 			_, err = s.Control(svc.Stop)
@@ -107,13 +117,8 @@ func (s controller) setRunning(want bool) error {
 		if err != nil {
 			return err
 		}
-		current, err = s.running()
-		if err != nil {
+		if _, err = s.waitForState(target); err != nil {
 			return err
-		}
-		if current != want {
-			st, _ := s.Query()
-			return fmt.Errorf("服务未进入目标状态，请检查端口、配置和 server.log (Windows %d, service %d)", st.Win32ExitCode, st.ServiceSpecificExitCode)
 		}
 	}
 	if want {
