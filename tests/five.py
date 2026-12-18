@@ -98,11 +98,15 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
     for page in group.values():join(page)
     wait(a,"attempt.chatPeers===4")
     a.click('#chatTab')
+    for page in group.values():wait(page,"$('chatInfo').classList.contains('online')")
     a.fill('#chatInput','五排 00023')
     a.press('#chatInput','Enter')
     for page in group.values():
         wait(page,"document.querySelector('.chatText')?.textContent==='五排 00023'")
     a.click('#soundTab')
+    for page in (b,c,d,e):
+        page.click('#chatTab')
+        page.click('#soundTab')
     print('PASS five-way chat')
     wait(a,"localStorage.lastCapacity==='5'")
     assert a.evaluate("[savedCapacity('2'),savedCapacity('4'),savedCapacity('5'),savedCapacity('x')].join(',')")=='2,4,5,2'
@@ -179,9 +183,10 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
     verify(group)
     for page in group.values():
         wait(page, "!$('clearChat').disabled")
-        assert page.locator('.chatText').all_text_contents()==([] if page is f else ['五排 00023'])
+        wait(page,"$('chatInfo').classList.contains('online')")
+        assert page.locator('.chatText').all_text_contents()==['五排 00023']
         assert page.is_hidden('#chatBadge')
-    print('PASS reconnect with local history, no duplicates or replay for new players')
+    print('PASS reconnect with local history, no duplicates and new-player catch-up')
 
     for page in group.values():leave(page)
     time.sleep(.35)

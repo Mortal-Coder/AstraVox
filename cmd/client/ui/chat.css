@@ -46,3 +46,10 @@
 #clearChat:enabled:hover,#clearChat:focus-visible,#historyWarning{color:var(--red)}
 #historyWarning{font-size:12px}
 .chatMeta span{white-space:nowrap}
+.chatConnection{display:flex;justify-content:space-between;align-items:center;gap:4px}
+#chatInfo.online{color:var(--mint)}
+#chatInfo.online:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;vertical-align:middle;margin-right:6px}
+#chatReconnect{color:var(--mint);font-size:12px;white-space:nowrap}
+#chatPolicy{font-size:11px;color:var(--muted);line-height:16px;margin-top:-5px}
+.chatRow.newDay:before{content:attr(data-label);font-size:11px;align-self:center;color:var(--muted);margin:0 0 7px}
+@media(max-height:680px){#chatPanel{gap:8px}.chatHistory{min-height:105px}}

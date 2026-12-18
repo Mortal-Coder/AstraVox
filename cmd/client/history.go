@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -34,7 +36,16 @@ func (m chatEntry) valid() bool {
 		strings.IndexFunc(m.Name, unicode.IsControl) < 0 && shared.ValidChat(m.Text, m.TeamCode)
 }
 
+type checkpoint struct {
+	Epoch  string `json:"epoch,omitempty"`
+	Cursor int64  `json:"cursor,omitempty"`
+	Sender string `json:"sender,omitempty"`
+}
+
+func deviceID() string { var b [16]byte; rand.Read(b[:]); return hex.EncodeToString(b[:]) }
+
 type historyFile struct {
+	checkpoint
 	Room    string      `json:"room"`
 	Entries []chatEntry `json:"entries"`
 }
@@ -49,37 +60,42 @@ var badHistory = errors.New("invalid local chat history")
 func (s *historyStore) path(room string) string { return filepath.Join(s.dir, room+".bin") }
 
 func (s *historyStore) read(room string) ([]chatEntry, error) {
+	h, err := s.load(room)
+	return h.Entries, err
+}
+func (s *historyStore) load(room string) (historyFile, error) {
 	f, err := os.Open(s.path(room))
 	if os.IsNotExist(err) {
-		return nil, nil
+		return historyFile{Room: room}, nil
 	}
 	if err != nil {
-		return nil, err
+		return historyFile{}, err
 	}
 	defer f.Close()
 	data, err := io.ReadAll(io.LimitReader(f, maxHistoryBytes+1))
 	if err != nil || len(data) > maxHistoryBytes {
-		return nil, badHistory
+		return historyFile{}, badHistory
 	}
 	raw, err := s.crypt(data, false)
 	if err != nil {
-		return nil, err
+		return historyFile{}, err
 	}
 	var h historyFile
 	if json.Unmarshal(raw, &h) != nil || h.Room != room || len(h.Entries) > historyLimit {
-		return nil, badHistory
+		return historyFile{}, badHistory
 	}
 	for _, m := range h.Entries {
 		if !m.valid() {
-			return nil, badHistory
+			return historyFile{}, badHistory
 		}
 	}
-	return h.Entries, nil
+	return h, nil
 }
 
 // Only sealed bytes are ever written, including during replacement.
-func (s *historyStore) save(room string, entries []chatEntry) error {
-	raw, err := json.Marshal(historyFile{room, entries})
+func (s *historyStore) save(h historyFile) error {
+	room := h.Room
+	raw, err := json.Marshal(h)
 	if err != nil {
 		return err
 	}
@@ -109,6 +125,7 @@ func (s *historyStore) save(room string, entries []chatEntry) error {
 }
 
 type historyReply struct {
+	checkpoint
 	Type       string      `json:"type"`
 	Generation uint32      `json:"generation"`
 	Entries    []chatEntry `json:"entries,omitempty"`
@@ -116,31 +133,78 @@ type historyReply struct {
 }
 
 func (s *historyStore) apply(room string, m shared.Msg) ([]chatEntry, error) {
+	h, err := s.update(room, m)
+	return h.Entries, err
+}
+
+func (s *historyStore) update(room string, m shared.Msg) (historyFile, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	var empty historyFile
 	if room == "" || s.dir == "" || s.crypt == nil {
-		return nil, badHistory
+		return empty, badHistory
 	}
+	h, err := s.load(room)
 	if m.Type == "clear" {
-		err := os.Remove(s.path(room))
+		// Keep a tombstone so reconnecting does not import deleted messages.
+		if err == nil && h.Epoch != "" {
+			h.Entries = nil
+			return h, s.save(h)
+		}
+		err = os.Remove(s.path(room))
 		if os.IsNotExist(err) {
 			err = nil
 		}
-		return nil, err
+		return empty, err
 	}
-	entries, err := s.read(room)
-	if err != nil || m.Type == "load" {
-		return entries, err
+	if err != nil {
+		return empty, err
 	}
-	entry := chatEntry{m.Name, m.Text, m.Self, m.TeamCode, time.Now().UnixMilli()}
-	if m.Type != "save" || !entry.valid() {
-		return nil, badHistory
+	switch m.Type {
+	case "load":
+		if !shared.ValidID(h.Sender) {
+			h.Sender = deviceID()
+		}
+		return h, nil
+	case "sync":
+		if len(m.Epoch) != 43 || !shared.ValidID(m.Sender) || m.Cursor < 0 || len(m.Items) > 10 {
+			return empty, badHistory
+		}
+		if m.Epoch != h.Epoch {
+			h.Cursor = 0
+			h.Epoch = m.Epoch
+		}
+		h.Sender = m.Sender
+		if m.Cursor < h.Cursor && m.Code != "begin" {
+			return empty, nil
+		}
+		for _, item := range m.Items {
+			if item.Cursor <= h.Cursor {
+				continue
+			}
+			entry := chatEntry{item.Name, item.Text, item.Self, item.TeamCode, item.At}
+			if !entry.valid() || item.Cursor > m.Cursor {
+				return empty, badHistory
+			}
+			if m.Remember {
+				h.Entries = append(h.Entries, entry)
+			}
+			h.Cursor = item.Cursor
+		}
+		h.Cursor = m.Cursor
+	case "save":
+		entry := chatEntry{m.Name, m.Text, m.Self, m.TeamCode, time.Now().UnixMilli()}
+		if !entry.valid() {
+			return empty, badHistory
+		}
+		h.Entries = append(h.Entries, entry)
+	default:
+		return empty, badHistory
 	}
-	entries = append(entries, entry)
-	if len(entries) > historyLimit {
-		entries = entries[len(entries)-historyLimit:]
+	if len(h.Entries) > historyLimit {
+		h.Entries = h.Entries[len(h.Entries)-historyLimit:]
 	}
-	return nil, s.save(room, entries)
+	return empty, s.save(h)
 }
 
 // Local authenticated socket, independent of the server, voice and hotkeys.
@@ -164,12 +228,12 @@ func (s *historyStore) serve(ws *websocket.Conn) {
 		if m.ChatID != generation || generation == 0 {
 			continue
 		}
-		entries, err := s.apply(room, m)
-		if m.Type == "save" && err == nil {
+		h, err := s.update(room, m)
+		if (m.Type == "sync" || m.Type == "save") && err == nil {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		err = wsjson.Write(ctx, ws, historyReply{m.Type, generation, entries, err != nil})
+		err = wsjson.Write(ctx, ws, historyReply{checkpoint: h.checkpoint, Type: m.Type, Generation: generation, Entries: h.Entries, Failed: err != nil})
 		cancel()
 		if err != nil {
 			return

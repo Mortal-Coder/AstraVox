@@ -60,12 +60,13 @@
 <label title="最小化隐藏到系统托盘，关闭行为在设置中调整">最小化到托盘<input type="checkbox" id="minTray" checked></label>
 </div>
 <div id="chatPanel" hidden>
-<div id="chatInfo"></div>
+<div class="chatConnection"><span id="chatInfo"></span><button id="chatReconnect" hidden>重连</button></div>
+<div id="chatPolicy" hidden>持邀请码可读近 7 天记录 · 最多 1,000 条</div>
 <div class="chatStorage"><label class="check" title="切换后只影响今后收到和发出的消息，不删除已有记录"><input type="checkbox" id="saveChat" checked>本机保存最近 100 条</label><button id="clearChat" disabled>清空记录</button></div>
 <div id="historyWarning" role="status" hidden></div>
 <div class="chatHistory">
 <div id="chatList" role="log" aria-label="小队消息" aria-live="polite"></div>
-<div id="chatEmpty"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M12 31H8a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4h24a4 4 0 0 1 4 4v17a4 4 0 0 1-4 4H21l-9 6zM12 15h16m-16 7h10"/></svg><strong>发个组队码吧</strong><span id="chatEmptyTip">消息仅保存在本机</span></div>
+<div id="chatEmpty"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M12 31H8a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4h24a4 4 0 0 1 4 4v17a4 4 0 0 1-4 4H21l-9 6zM12 15h16m-16 7h10"/></svg><strong>发个组队码吧</strong><span id="chatEmptyTip">输入邀请码即可加入文字聊天</span></div>
 <button id="chatLatest" hidden>查看新消息 ↓</button>
 </div>
 <div id="chatNotice" role="status"></div>

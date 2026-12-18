@@ -105,3 +105,54 @@ func TestHistoryFailurePreservesFile(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestHistoryCheckpointAfterClearAndOptOut(t *testing.T) {
+	s := testHistory(t)
+	room := shared.Pin([]byte("one"))
+	m := shared.Msg{Type: "sync", Epoch: shared.Token(), Sender: deviceID(), Remember: true}
+	for i := 1; i <= 105; i++ {
+		m.Cursor = int64(i)
+		m.Items = []shared.ChatItem{{At: 1770000000000, Cursor: m.Cursor, Name: "小北", Text: fmt.Sprint(i)}}
+		if _, err := s.update(room, m); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.update(room, m); err != nil {
+		t.Fatal(err)
+	}
+	h, err := s.load(room)
+	if err != nil || h.Cursor != 105 || len(h.Entries) != 100 || h.Entries[0].Text != "6" || h.Entries[99].Text != "105" {
+		t.Fatal(err, h.Cursor, len(h.Entries))
+	}
+	if _, err = s.update(room, shared.Msg{Type: "clear"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = s.update(room, m); err != nil {
+		t.Fatal(err)
+	}
+	h, err = s.load(room)
+	if err != nil || len(h.Entries) != 0 || h.Cursor != 105 || h.Sender != m.Sender || h.Epoch != m.Epoch {
+		t.Fatal("clear lost checkpoint", err)
+	}
+	m.Remember = false
+	m.Cursor++
+	m.Items[0].Cursor++
+	if _, err = s.update(room, m); err != nil {
+		t.Fatal(err)
+	}
+	h, err = s.load(room)
+	if err != nil || len(h.Entries) != 0 || h.Cursor != 106 {
+		t.Fatal("opt-out", err)
+	}
+	m.Epoch = shared.Token()
+	m.Remember = true
+	m.Cursor = 1
+	m.Items[0].Cursor = 1
+	if _, err = s.update(room, m); err != nil {
+		t.Fatal(err)
+	}
+	h, err = s.load(room)
+	if err != nil || len(h.Entries) != 1 || h.Cursor != 1 {
+		t.Fatal("database generation change", err)
+	}
+}

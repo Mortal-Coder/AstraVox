@@ -75,6 +75,9 @@ func TestWindowsServiceLifecycle(t *testing.T) {
 	}
 	defer exec.Command(exe, "uninstall").Run()
 	call("install")
+	if !bytes.HasPrefix(read(filepath.Join("chat-data", "chat.db")), []byte("SQLite format 3")) {
+		t.Fatal("service did not create chat database")
+	}
 	secret, invite := read("server.json"), read("invite.txt")
 	if len(invite) < 70 {
 		t.Fatal("no invite")

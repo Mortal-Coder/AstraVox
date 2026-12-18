@@ -150,7 +150,7 @@ function desktopState(){
   $('minTray').disabled=$('tray').disabled=!ready||!trayAvailable;
   if(!ready)return;
   const mode=muted?'麦克风已关闭':ptt?(active?'按键发言中':'按住 '+button+' 发言'):smart?'智能发言':'自由发言';
-  const text=(testing?'测试中':$('status').textContent)+'  ·  '+mode+(deaf?'  ·  耳机静音':'');
+  const text=roomChat.trayPrefix()+(testing?'测试中':$('status').textContent)+'  ·  '+mode+(deaf?'  ·  耳机静音':'');
   const auto=trayAvailable&&$('minTray').checked;
   if(lastState!==text+auto+prefs.closeTray){
     send(ctrl,{type:'state',name:text,remember:auto,code:prefs.closeTray?'tray':'exit'});lastState=text+auto+prefs.closeTray;
@@ -192,7 +192,7 @@ function controls(){
   ctrl.onmessage=e=>{
     const m=JSON.parse(e.data);
     if(m.type==='ready'){
-      ready=true;status('未连接');
+      ready=true;status('语音未连接');
       document.title='星语 AstraVox '+clientVersion;
       trayAvailable=!!m.remember;
 
@@ -206,6 +206,7 @@ function controls(){
       stopPreview();prefs.overlay=!prefs.overlay;localStorage.prefs12=JSON.stringify(prefs);
       sharePrefs();render();hint(prefs.overlay?'已开启游戏悬浮窗，通话时显示':'已关闭游戏悬浮窗');
     }
+    else if(m.type==='openChat')$('chatTab').click();
     else if(m.type==='mode')setTalkMode(ptt?'smart':smart?false:true);
     else if(m.type==='duckdown'||m.type==='duckup')duckEvent(m);
     else if(m.type==='hidden'){if(testing){release();render();hint('已停止测试和耳返')}}
@@ -416,7 +417,7 @@ setInterval(()=>{
 },95);
 
 function clearCall(){
-  const old=attempt;attempt=null;roomChat.reset();
+  const old=attempt;attempt=null;roomChat.voiceEnded();
   if(old){
     clearTimeout(old.timeout);clearTimeout(old.drop);
     old.pc.close();old.ws.close();old.tracks.forEach(t=>t.src.disconnect());
@@ -428,7 +429,7 @@ function clearCall(){
 function leave(reason=''){
   stopPreview();signalLost=false;
   clearTimeout(session?.timer);session=null;clearCall();release();started=0;
-  $('clock').textContent='00:00';status('未连接');render();
+  $('clock').textContent='00:00';status('语音未连接');render();
   hint(reason||'已离开语音，麦克风采集已停止',!!reason);
 }
 function retry(a,code){
@@ -463,7 +464,7 @@ async function connect(){
       if(p&&p.name===m.name){p.avatar=m.avatar||'';paintSeats()}
     }
     if(m.type==='answer'){
-      a.chat=m.chat===true;
+      a.separate=!!m.separate;a.chat=m.chat===true&&!a.separate;
       a.profiles=!!m.profiles;publishAvatar();
       a.answered=true;
       try{await pc.setRemoteDescription({type:'answer',sdp:m.sdp})}
@@ -515,7 +516,7 @@ async function connect(){
       await pc.setLocalDescription(offer);
       if(attempt!==a)return;
       // ICE Lite server responds to client checks. No client candidates need signaling.
-      a.closed=blocked();send(ws,{type:'offer',chat:true,profiles:true,sdp:offer.sdp,muted:a.closed,...session.info});a.sent=true;
+      a.closed=blocked();send(ws,{type:'offer',separate:true,chat:true,profiles:true,sdp:offer.sdp,muted:a.closed,...session.info});a.sent=true;
     }catch{retry(a,'offer')}
   };
 }
@@ -551,7 +552,7 @@ setInterval(async()=>{
   $('loss').textContent=lost+received?'丢包 '+(lost*100/(received+lost)).toFixed(1)+'%':'丢包 --';
 },1000);
 document.addEventListener('pointerdown',()=>{for(const el of outputs)if(el.paused&&el.srcObject)el.play().catch(()=>{})});
-window.addEventListener('pagehide',()=>{leave();ctrl?.close()});
+window.addEventListener('pagehide',()=>{roomChat.shutdown();leave();ctrl?.close()});
 navigator.mediaDevices.ondevicechange=()=>{monitor(false);devices().then(sink).catch(()=>{})};
 $('cancelAuto').onclick=cancelAuto;
 roomChat.init();initGame();featureControls();devices().catch(()=>{});render();updateVolumes();controls();

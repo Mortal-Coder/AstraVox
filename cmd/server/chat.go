@@ -38,10 +38,22 @@ func (r *Room) chatMessage(from *Peer, msg shared.Msg, allowed bool) {
 		reject("invalid")
 		return
 	}
-	// Only the authenticated room connection supplies the identity. No history.
+	// Relay legacy senders through the same log without holding the audio lock during I/O.
+	if r.archive != nil {
+		r.mu.Unlock()
+		_, _, err := r.archive.add("legacy", shared.Token(), from.name, strings.TrimSpace(msg.Text), msg.TeamCode)
+		r.mu.Lock()
+		if err != nil {
+			reject("storage")
+			return
+		}
+	}
 	event := shared.Msg{Type: "chat", Name: from.name, Text: strings.TrimSpace(msg.Text), TeamCode: msg.TeamCode}
 	queued := 0
 	for to, ready := range r.members {
+		if ready && to != from && to.separate {
+			queued++
+		}
 		if ready && to != from && to.chat {
 			event.Slot = to.slot(from)
 			if to.queueChat(event) {
@@ -49,7 +61,7 @@ func (r *Room) chatMessage(from *Peer, msg shared.Msg, allowed bool) {
 			}
 		}
 	}
-	if queued == 0 {
+	if queued == 0 && r.archive == nil {
 		reject("unavailable")
 		return
 	}
