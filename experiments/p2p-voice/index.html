@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>星语 · 双人直连</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<svg class="defs" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="wave" viewBox="0 0 24 24"><path d="M3 10v5m4-10v13m5-16v20m5-16v12m4-8v4"/></symbol>
+<symbol id="mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/></symbol>
+<symbol id="speaker" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="phone" viewBox="0 0 24 24"><path d="M2 15v-2c1-7 19-7 20 0v2l-5 1-1-4a14 14 0 0 0-8 0l-1 4z"/></symbol>
+<symbol id="file" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+<symbol id="note" viewBox="0 0 24 24"><path d="M9 17V6l11-3v12M9 10l11-3"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="15" rx="3" ry="2.5"/></symbol>
+<symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-9 16-9 16 0"/></symbol>
+</defs></svg>
+<header><div class="brand"><span><svg><use href="#wave"/></svg></span>星语 AstraVox</div><div class="tag">P2P VOICE &nbsp; / &nbsp; DEMO 01</div>
+<button class="text" id="exit">退出程序</button></header>
+<main>
+<section class="stage">
+<div class="row"><h1>双人直连</h1><div id="status" data-state="idle" role="status">准备中</div></div>
+<div class="pair">
+<div class="user" id="self"><div class="avatar"><svg><use href="#mic"/></svg></div><b>我</b><span id="selfText">未启用麦克风</span><meter id="localMeter" max="1" value="0"></meter></div>
+<div class="bridge"><div id="clock">00:00</div><div class="line"><svg><use href="#wave"/></svg></div><span id="transport">WebRTC · 直连</span></div>
+<div class="user" id="other"><div class="avatar"><svg><use href="#person"/></svg></div><b>队友</b><span id="peerText">等待连接</span><meter id="peerMeter" max="1" value="0"></meter></div>
+</div>
+<div class="controls">
+<button id="mute" disabled><svg><use href="#mic"/></svg><span>静音</span></button>
+<button id="deaf" disabled><svg><use href="#speaker"/></svg><span>关声音</span></button>
+<button id="tone" disabled><svg><use href="#note"/></svg>发测试音</button>
+<button id="hang" disabled><svg><use href="#phone"/></svg><span>挂断</span></button>
+</div>
+<div class="stats">
+<div>链路 RTT<strong id="rtt">—</strong></div><div>接收抖动<strong id="jitter">—</strong></div><div>接收丢包率<strong id="loss">—</strong></div><div>发包 / 收包<strong id="packets">—</strong></div>
+</div>
+</section>
+<div id="stalled" role="alert" hidden>音频包已超过 5 秒没有双向传输，请检查收发计数并互发测试音。必要时挂断重连。</div>
+<div id="notice" role="alert" hidden></div>
+<div class="grid">
+<section class="card">
+<div class="row"><h2 id="step">建立通话</h2><button class="text" id="reset" hidden>重新开始</button></div>
+<div id="setup">
+<div class="tabs"><button id="host" aria-pressed="true">发起通话</button><button id="join" aria-pressed="false">加入通话</button></div>
+<label class="check"><input id="stun" type="checkbox" checked>使用公共 STUN 获取映射地址</label>
+<small id="server"></small>
+</div>
+<p id="hint">发起方生成邀请码，队友选择「加入通话」。双方通过私聊交换连接码。</p>
+<div id="outbox" hidden><label id="outLabel" for="own"></label><div class="code"><input id="own" readonly spellcheck="false"><button id="copy">复制</button></div></div>
+<div id="inbox" hidden><label for="peer" id="inLabel">队友的邀请码</label><textarea id="peer" rows="2" maxlength="32000" spellcheck="false"></textarea></div>
+<button class="primary" id="action" disabled>生成邀请码</button>
+<div class="row tail"><span id="path">无需部署语音服务器</span><button class="text" id="export" disabled><svg><use href="#file"/></svg>导出报告</button></div>
+</section>
+<section class="card sound">
+<div class="row"><h2>声音设置</h2><button class="text" id="test" disabled>测试麦克风</button></div>
+<label class="check"><input id="listen" type="checkbox">免麦模式 · 只收听，可发送测试音</label>
+<label for="input">麦克风</label><select id="input"><option value="">系统默认</option></select>
+<div class="effects"><label><input type="checkbox" id="echoCancellation" checked>回声消除</label><label><input type="checkbox" id="noiseSuppression" checked>降噪</label><label><input type="checkbox" id="autoGainControl" checked>自动增益</label></div>
+<label for="output">扬声器</label><select id="output"><option value="">系统默认</option></select>
+<div class="range"><label for="volume">队友音量</label><input type="range" id="volume" min="0" max="100" value="80"><output id="pct">80%</output></div>
+<button id="play" hidden>点击恢复声音</button>
+</section>
+</div>
+<footer>仅与可信队友私下交换连接码，内含网络地址和临时凭据。请勿分享本页网址。通话不录音，报告不含地址和连接码。</footer>
+</main>
+<audio id="audio" autoplay></audio>
+</body></html>
