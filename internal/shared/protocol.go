@@ -49,25 +49,42 @@ type Member struct {
 	Muted bool   `json:"muted"`
 }
 
+// ChatItem is a committed room message. Only its sender receives the retry token.
+type ChatItem struct {
+	Cursor   int64  `json:"cursor"`
+	At       int64  `json:"at"`
+	Name     string `json:"name"`
+	Text     string `json:"text"`
+	TeamCode bool   `json:"teamCode,omitempty"`
+	Self     bool   `json:"self,omitempty"`
+	Nonce    string `json:"nonce,omitempty"`
+}
+
 type Msg struct {
-	Chat      bool     `json:"chat,omitempty"`
-	ChatPeers int      `json:"chatPeers,omitempty"`
-	Text      string   `json:"text,omitempty"`
-	TeamCode  bool     `json:"teamCode,omitempty"`
-	Self      bool     `json:"self,omitempty"`
-	ChatID    uint32   `json:"chatID,omitempty"`
-	Profiles  bool     `json:"profiles,omitempty"`
-	Slot      int      `json:"slot,omitempty"`
-	Avatar    string   `json:"avatar,omitempty"`
-	Capacity  int      `json:"capacity,omitempty"`
-	Peers     []Member `json:"peers,omitempty"`
-	Type      string   `json:"type"`
-	Code      string   `json:"code,omitempty"`
-	SDP       string   `json:"sdp,omitempty"`
-	Name      string   `json:"name,omitempty"`
-	Muted     bool     `json:"muted,omitempty"`
-	Invite    string   `json:"invite,omitempty"`
-	Remember  bool     `json:"remember,omitempty"`
+	Separate  bool       `json:"separate,omitempty"`
+	Epoch     string     `json:"epoch,omitempty"`
+	Cursor    int64      `json:"cursor,omitempty"`
+	Nonce     string     `json:"nonce,omitempty"`
+	Sender    string     `json:"sender,omitempty"`
+	Items     []ChatItem `json:"items,omitempty"`
+	Chat      bool       `json:"chat,omitempty"`
+	ChatPeers int        `json:"chatPeers,omitempty"`
+	Text      string     `json:"text,omitempty"`
+	TeamCode  bool       `json:"teamCode,omitempty"`
+	Self      bool       `json:"self,omitempty"`
+	ChatID    uint32     `json:"chatID,omitempty"`
+	Profiles  bool       `json:"profiles,omitempty"`
+	Slot      int        `json:"slot,omitempty"`
+	Avatar    string     `json:"avatar,omitempty"`
+	Capacity  int        `json:"capacity,omitempty"`
+	Peers     []Member   `json:"peers,omitempty"`
+	Type      string     `json:"type"`
+	Code      string     `json:"code,omitempty"`
+	SDP       string     `json:"sdp,omitempty"`
+	Name      string     `json:"name,omitempty"`
+	Muted     bool       `json:"muted,omitempty"`
+	Invite    string     `json:"invite,omitempty"`
+	Remember  bool       `json:"remember,omitempty"`
 }
 
 func Write(c *websocket.Conn, m Msg) error {

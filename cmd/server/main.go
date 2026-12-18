@@ -140,11 +140,46 @@ func run(ctx context.Context, dir string, ready chan<- struct{}, stats bool) err
 		return err
 	}
 	room := &Room{api: webrtc.NewAPI(webrtc.WithMediaEngine(me), webrtc.WithSettingEngine(se)), members: make(map[*Peer]bool)}
+	archive, dbErr := openArchive(filepath.Join(dir, "chat-data"), invite)
+	if dbErr != nil {
+		log.Print("聊天数据库不可用，请检查 chat-data 目录权限并以管理员身份执行 install.bat，已保留语音服务")
+	} else {
+		room.archive = archive
+		defer archive.db.Close()
+		worker, stopCleanup := context.WithCancel(ctx)
+		defer stopCleanup()
+		go archive.maintain(worker)
+	}
 	limiter := rate.NewLimiter(6, 15)
+	textLimiter := rate.NewLimiter(5, 15)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/room" || !limiter.Allow() || subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+c.Secret)) != 1 {
+		limit := limiter
+		if r.URL.Path == "/messages" {
+			limit = textLimiter
+		} else if r.URL.Path != "/room" {
+			http.NotFound(w, r)
+			return
+		}
+		if !limit.Allow() {
+			http.Error(w, "Busy", 429)
+			return
+		}
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), []byte("Bearer "+c.Secret)) != 1 {
 			http.Error(w, "Denied", 403)
 			return
+		}
+		if r.URL.Path == "/messages" {
+			if archive == nil {
+				http.Error(w, "Unavailable", 503)
+				return
+			}
+			select {
+			case archive.slots <- struct{}{}:
+				defer func() { <-archive.slots }()
+			default:
+				http.Error(w, "Busy", 429)
+				return
+			}
 		}
 		ws, err := websocket.Accept(w, r, nil)
 		if err != nil {
@@ -155,6 +190,10 @@ func run(ctx context.Context, dir string, ready chan<- struct{}, stats bool) err
 		stop := context.AfterFunc(ctx, func() { ws.CloseNow() })
 		defer stop()
 		ws.SetReadLimit(32768)
+		if r.URL.Path == "/messages" {
+			room.messages(ws)
+			return
+		}
 		room.serve(ws)
 	})
 	srv := http.Server{Handler: handler, ReadHeaderTimeout: 6 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 8192, TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13}}

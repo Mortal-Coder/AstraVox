@@ -22,3 +22,6 @@ Edge/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Room chat database and SQLite auxiliary files
+chat.db*

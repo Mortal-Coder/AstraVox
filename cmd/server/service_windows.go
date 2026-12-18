@@ -126,7 +126,43 @@ func (s controller) setRunning(want bool) error {
 
 // Give the service SID access only to these files. Do not grant write access
 // to the installation directory, executable, management scripts or config.
+func prepareChatDir(exe string) error {
+	sid, _, _, err := windows.LookupSID("", `NT SERVICE\`+serviceName)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(filepath.Dir(exe), "chat-data")
+	if err = os.Mkdir(dir, 0700); err != nil && !os.IsExist(err) {
+		return err
+	}
+	path, err := windows.UTF16PtrFromString(dir)
+	if err != nil {
+		return err
+	}
+	attr, err := windows.GetFileAttributes(path)
+	if err != nil {
+		return err
+	}
+	if attr&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 || attr&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
+		return errors.New("chat-data 必须是普通目录")
+	}
+	// SQLite needs to create and remove its own rollback journal. The service
+	// SID gets modify permission only on this private data directory.
+	sd, err := windows.SecurityDescriptorFromString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1301bf;;;" + sid.String() + ")")
+	if err != nil {
+		return err
+	}
+	acl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	return windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION, nil, nil, acl, nil)
+}
+
 func prepareFiles(exe string) error {
+	if err := prepareChatDir(exe); err != nil {
+		return err
+	}
 	sid, _, _, err := windows.LookupSID("", `NT SERVICE\`+serviceName)
 	if err != nil {
 		return err
@@ -243,12 +279,27 @@ func manage(path, action string) error {
 		if err = s.SetRecoveryActions([]mgr.RecoveryAction{{Type: mgr.ServiceRestart, Delay: 5 * time.Second}, {Type: mgr.ServiceRestart, Delay: 30 * time.Second}, {Type: mgr.NoAction}}, 86400); err != nil {
 			return err
 		}
-		return s.setRunning(true)
+		if err = s.setRunning(true); err != nil {
+			return err
+		}
+		if _, e := os.Stat(filepath.Join(filepath.Dir(path), "chat-data", "chat.db")); os.IsNotExist(e) {
+			if err = s.setRunning(false); err != nil {
+				return err
+			}
+			return s.setRunning(true)
+		}
+		return nil
 	case "start":
+		if err = prepareChatDir(path); err != nil {
+			return err
+		}
 		return s.setRunning(true)
 	case "stop":
 		return s.setRunning(false)
 	case "restart":
+		if err = prepareChatDir(path); err != nil {
+			return err
+		}
 		if err = s.setRunning(false); err != nil {
 			return err
 		}

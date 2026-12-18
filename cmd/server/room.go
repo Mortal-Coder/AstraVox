@@ -27,12 +27,14 @@ func validCapacity(capacity int) bool {
 }
 
 type Room struct {
+	archive  *archive
 	mu       sync.Mutex
 	api      *webrtc.API
 	members  map[*Peer]bool
 	capacity int
 }
 type Peer struct {
+	separate bool
 	chat     bool
 	profiles bool
 	avatar   string
@@ -192,7 +194,7 @@ func (r *Room) notifyLocked() {
 		event := shared.Msg{Type: "peer", Capacity: r.capacity}
 		for other, active := range r.members {
 			if active && other != p {
-				if p.chat && other.chat {
+				if (p.chat || p.separate) && (other.chat || other.separate) {
 					event.ChatPeers++
 				}
 				if r.capacity == 2 {
@@ -211,6 +213,9 @@ func (r *Room) notifyLocked() {
 		}
 	}
 }
+func validNickname(name string) bool {
+	return strings.TrimSpace(name) != "" && len([]rune(name)) <= 16 && strings.IndexFunc(name, unicode.IsControl) < 0
+}
 func (r *Room) serve(ws *websocket.Conn) {
 	hello, err := shared.Read(ws, 12*time.Second)
 	capacity := hello.Capacity
@@ -218,11 +223,12 @@ func (r *Room) serve(ws *websocket.Conn) {
 		capacity = 2
 	}
 	name := strings.TrimSpace(hello.Name)
-	if err != nil || hello.Type != "offer" || name == "" || len([]rune(name)) > 16 || strings.IndexFunc(name, unicode.IsControl) >= 0 || !validOffer(hello.SDP, capacity) {
+	if err != nil || hello.Type != "offer" || !validNickname(name) || !validOffer(hello.SDP, capacity) {
 		shared.Write(ws, shared.Msg{Type: "error", Code: "offer"})
 		return
 	}
-	p := &Peer{chat: hello.Chat, profiles: hello.Profiles, source: new(byte), ws: ws, name: name, muted: hello.Muted, events: make(chan shared.Msg, eventBacklog)}
+	separate := hello.Separate && r.archive != nil
+	p := &Peer{separate: separate, chat: hello.Chat && !separate, profiles: hello.Profiles, source: new(byte), ws: ws, name: name, muted: hello.Muted, events: make(chan shared.Msg, eventBacklog)}
 	if code := r.reserve(p, capacity); code != "" {
 		shared.Write(ws, shared.Msg{Type: "error", Code: code})
 		return
@@ -296,7 +302,7 @@ func (r *Room) serve(ws *websocket.Conn) {
 			r.notifyLocked()
 		}
 	})
-	if err = answer(pc, ws, hello.SDP); err != nil {
+	if err = answer(pc, ws, hello.SDP, separate); err != nil {
 		log.Println("协商失败")
 		shared.Write(ws, shared.Msg{Type: "error", Code: "offer"})
 		return
@@ -359,7 +365,7 @@ func (r *Room) serve(ws *websocket.Conn) {
 		}
 	}
 }
-func answer(pc *webrtc.PeerConnection, ws *websocket.Conn, sdp string) error {
+func answer(pc *webrtc.PeerConnection, ws *websocket.Conn, sdp string, separate bool) error {
 	if err := pc.SetRemoteDescription(webrtc.SessionDescription{Type: webrtc.SDPTypeOffer, SDP: sdp}); err != nil {
 		return err
 	}
@@ -380,5 +386,5 @@ func answer(pc *webrtc.PeerConnection, ws *websocket.Conn, sdp string) error {
 	if desc == nil || !strings.Contains(desc.SDP, "a=candidate:") {
 		return fmt.Errorf("no interface")
 	}
-	return shared.Write(ws, shared.Msg{Type: "answer", Chat: true, Profiles: true, SDP: desc.SDP})
+	return shared.Write(ws, shared.Msg{Type: "answer", Separate: separate, Chat: true, Profiles: true, SDP: desc.SDP})
 }

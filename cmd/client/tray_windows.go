@@ -3,8 +3,10 @@
 package main
 
 import (
+	"fmt"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"unsafe"
 
@@ -152,4 +154,28 @@ func openMenu(h uintptr) {
 func raiseExisting() bool {
 	h := win("FindWindowW", uintptr(unsafe.Pointer(wide(className))), 0)
 	return h != 0 && win("PostMessageW", h, showMsg, 0, 0) != 0
+}
+
+const unreadMsg = 0x8011
+
+func notifyChat(count uint32) { post(unreadMsg, uintptr(count)) }
+
+var lastBalloon time.Time
+
+func showChatBalloon(count uintptr) {
+	if !trayOK.Load() || time.Since(lastBalloon) < 15*time.Second {
+		return
+	}
+	h := mainHWND.Load()
+	if win("IsWindowVisible", h) != 0 && win("GetForegroundWindow") == h {
+		return
+	}
+	tip := icon
+	tip.Flags = 0x10
+	tip.InfoFlags = 0x11
+	copy(tip.Title[:], windows.StringToUTF16("星语 · 小队聊天"))
+	copy(tip.Info[:], windows.StringToUTF16(fmt.Sprintf("有 %d 条未读消息，点击查看", count)))
+	if ok, _, _ := shellNotify.Call(1, uintptr(unsafe.Pointer(&tip))); ok != 0 {
+		lastBalloon = time.Now()
+	}
 }

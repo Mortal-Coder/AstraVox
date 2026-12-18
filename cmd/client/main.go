@@ -54,6 +54,8 @@ func main() {
 	})
 	mux.HandleFunc("/control", socket(control))
 	mux.HandleFunc("/call", socket(call))
+	mux.HandleFunc("/messages", socket(textChannel))
+	mux.HandleFunc("/history", socket(localChatStore().serve))
 	srv := http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host {
 			http.Error(w, "Invalid host", 403)
@@ -133,6 +135,15 @@ func control(ws *websocket.Conn) {
 			case <-time.After(time.Second):
 				return
 			}
+		case "rememberText":
+			inv, err := shared.Parse(m.Invite)
+			if err != nil || saveInvite(inv.String()) != nil {
+				shared.Write(ws, shared.Msg{Type: "storage"})
+			}
+		case "unread":
+			if m.ChatID > 0 && m.ChatID <= 1000 {
+				notifyChat(m.ChatID)
+			}
 		case "hide":
 			if !hideWindow() {
 				shared.Write(ws, shared.Msg{Type: "trayError"})
@@ -151,7 +162,7 @@ func control(ws *websocket.Conn) {
 		}
 	}
 }
-func dial(i shared.Invite) (*websocket.Conn, string) {
+func dial(i shared.Invite, path string) (*websocket.Conn, string) {
 	// Trust only the exact certificate from the out-of-band invitation.
 	cfg := &tls.Config{MinVersion: tls.VersionTLS13, InsecureSkipVerify: true, VerifyConnection: func(cs tls.ConnectionState) error {
 		if len(cs.PeerCertificates) != 1 || shared.Pin(cs.PeerCertificates[0].Raw) != i.Pin {
@@ -167,10 +178,13 @@ func dial(i shared.Invite) (*websocket.Conn, string) {
 	cl := &http.Client{Transport: &http.Transport{TLSClientConfig: cfg}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	ctx, cancel := context.WithTimeout(context.Background(), 7*time.Second)
 	defer cancel()
-	ws, resp, e := websocket.Dial(ctx, "wss://"+i.Addr+"/room", &websocket.DialOptions{HTTPClient: cl, HTTPHeader: http.Header{"Authorization": []string{"Bearer " + i.Secret}}})
+	ws, resp, e := websocket.Dial(ctx, "wss://"+i.Addr+path, &websocket.DialOptions{HTTPClient: cl, HTTPHeader: http.Header{"Authorization": []string{"Bearer " + i.Secret}}})
 	if e != nil {
 		if errors.Is(e, badPin) {
 			return nil, "pin"
+		}
+		if resp != nil && resp.StatusCode == 404 {
+			return nil, "legacy"
 		}
 		if resp != nil && resp.StatusCode == 403 {
 			return nil, "denied"
@@ -190,7 +204,7 @@ func call(local *websocket.Conn) {
 		fail("invalid")
 		return
 	}
-	remote, code := dial(inv)
+	remote, code := dial(inv, "/room")
 	if remote == nil {
 		fail(code)
 		return
@@ -228,7 +242,7 @@ func call(local *websocket.Conn) {
 		}
 		switch m.Type {
 		case "answer":
-			chatEnabled.Store(hello.Chat && m.Chat)
+			chatEnabled.Store(hello.Chat && m.Chat && !m.Separate)
 			if remember && saveInvite(inv.String()) != nil {
 				shared.Write(local, shared.Msg{Type: "storage"})
 			}

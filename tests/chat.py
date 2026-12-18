@@ -2,11 +2,13 @@
 DUO_OLD_CLIENT and DUO_OLD_SERVER enable real mixed-version checks."""
 from contextlib import ExitStack
 from pathlib import Path
-import os, shutil, subprocess as sp, tempfile, time
+import os, secrets, shutil, subprocess as sp, tempfile, time
 from playwright.sync_api import sync_playwright
 
 root = Path(__file__).resolve().parents[1]
 errors = []
+clients = {}
+key = secrets.token_hex(32)
 
 
 def wait(page, expression, timeout=8000):
@@ -15,14 +17,18 @@ def wait(page, expression, timeout=8000):
         if page.evaluate(expression):
             return
         time.sleep(.05)
-    raise AssertionError((expression, page.inner_text('#message'), errors))
+    raise AssertionError((expression, page.inner_text('#message'), page.inner_text('#chatInfo'),errors))
 
 
 def start(exe, port=0):
-    proc = sp.Popen([tmp/exe], env=dict(os.environ, DUO_TEST_PORT=str(port)),
+    proc = sp.Popen([tmp/exe], env=dict(os.environ, DUO_TEST_PORT=str(port),
+                    DUO_TEST_CHAT_DIR=str(tmp/'chat'), DUO_TEST_CHAT_KEY=key),
                     stdin=sp.PIPE, stdout=sp.PIPE, text=True)
     stack.callback(lambda: (proc.kill(), proc.wait()) if proc.poll() is None else None)
+    global current_server
+    clients[port] = proc
     if not port:
+        current_server = exe
         proc.stdin.write('127.0.0.1\n')
         proc.stdin.flush()
         for _ in range(150):
@@ -41,6 +47,10 @@ def player(name, port, exe='client', mode='duo'):
     wait(page, 'ready')
     page.fill('#name', name)
     page.fill('#invite', invite)
+    if port == 49402:
+        page.check('#remember')
+    if exe=='client' and current_server=='server':
+        wait(page,"$('chatInfo').classList.contains('online')")
     page.click('#'+mode)
     page.click('#join')
     wait(page, '!!attempt?.live', timeout=15000)
@@ -70,7 +80,7 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
     invite = (tmp/'invite.txt').read_text().strip()
     a = player('阿橘', 49401)
     a.click('#chatTab')
-    assert a.is_disabled('#chatInput')
+    assert a.is_enabled('#chatInput')
     b = player('小北', 49402)
     wait(a, 'attempt?.chatPeers===1')
     a.bring_to_front()
@@ -118,15 +128,159 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
     b.click('#mute')
     wait(a, 'peers[0]?.muted')
     leave(a, b)
-    assert b.locator('.chatText').count() == 0 and not b.input_value('#chatInput')
+    assert b.locator('.chatText').count() >= 2 and b.input_value('#chatInput')=='马上来'
     print('PASS duo chat, clipboard, IME, multiline, escaping, mute and leave')
 
+    # With a remembered invite, opening the panel after a reload works offline.
+    b.reload()
+    wait(b, 'ready')
+    b.click('#chatTab')
+    wait(b, "document.querySelector('.codeRow .chatText')?.textContent==='0073-AB'")
+    assert not b.evaluate('!!session') and b.is_hidden('#chatBadge')
+    assert b.locator('.chatRow.mine').last.text_content().find('等我一下') >= 0
+    assert b.locator('.chatText').count() == (3 if os.getenv('CHAT_PREVIEW') else 2)
+    wait(b,"$('chatInfo').classList.contains('online')")
+    assert b.is_checked('#saveChat') and b.is_enabled('#chatInput')
+    assert b.locator('#chatList img').count() == 0
+    if os.getenv('HISTORY_PREVIEW'):
+        b.screenshot(path=os.environ['HISTORY_PREVIEW'])
+    # A different valid invite must never display this room's history.
+    other = invite.split('/')
+    other[-1] = secrets.token_urlsafe(32)
+    b.fill('#invite', '/'.join(other))
+    wait(b, "!$('clearChat').disabled")
+    assert not b.locator('.chatText').count()
+    b.fill('#invite', invite)
+    wait(b, "document.querySelector('.codeRow')")
+    assert b.evaluate("!JSON.stringify(localStorage).includes('0073-AB')")
+    b.uncheck('#saveChat')
+    for page in [a,b]:
+        page.click('#join')
+        wait(page, '!!attempt?.live')
+    wait(a, 'attempt.chatPeers===1')
+    a.click('#chatTab')
+    a.fill('#chatInput', '不应在乙端保存')
+    a.press('#chatInput', 'Enter')
+    wait(b, "$('chatList').lastChild?.querySelector('.chatText')?.textContent==='不应在乙端保存'")
+    assert b.locator('.codeRow').count() == 1 and b.is_hidden('#chatBadge')
+    leave(a,b)
+    b.reload()
+    wait(b, 'ready')
+    b.click('#chatTab')
+    wait(b, "document.querySelector('.codeRow')")
+    assert not b.is_checked('#saveChat') and '不应在乙端保存' not in b.inner_text('#chatList')
+    print('PASS offline history, room isolation, no duplicates/unread and save opt-out')
+
+    # Restart the actual Go process, with neither browser storage nor a
+    # remembered invitation. Restore only after the same invitation is entered.
+    b.close()
+    clients[49402].kill()
+    clients[49402].wait()
+    fresh = start('client', 49402)
+    b = browser.new_page(viewport={'width':820,'height':640})
+    b.goto(fresh.stdout.readline().strip())
+    wait(b, 'ready')
+    b.click('#chatTab')
+    assert not b.locator('.chatText').count()
+    b.fill('#invite', invite)
+    wait(b, "document.querySelector('.codeRow')")
+    assert b.locator('.codeRow .chatText').text_content() == '0073-AB'
+    assert b.is_hidden('#chatBadge')
+    b.click('#clearChat')
+    assert b.locator('.codeRow').count()==1
+    b.click('#clearChat')
+    wait(b, "!$('chatList').childElementCount && !$('clearChat').disabled")
+    b.reload()
+    wait(b, 'ready')
+    b.fill('#invite', invite)
+    b.click('#chatTab')
+    wait(b, "!$('clearChat').disabled")
+    assert b.locator('.chatText').count()==0
+    wait(b,"$('chatInfo').classList.contains('online')")
+    assert b.locator('.chatText').count()==0
+    assert len(list((tmp/'chat'/'49402').glob('*.bin')))==1
+    print('PASS restart, manual invite restore and persistent clear')
+
+    # B is offline, A has no microphone or WebRTC seat. Lose A and the server
+    # before B signs in again. Only the new message may reappear after clear.
+    b.close()
+    a.click('#chatTab')
+    a.evaluate("()=>{navigator.mediaDevices.getUserMedia=async()=>{throw Error('no device')}}")
+    assert a.evaluate('!session&&!media')
+    a.click('#teamCode')
+    a.fill('#chatInput','0731-XYZ')
+    a.press('#chatInput','Enter')
+    wait(a,"!$('chatInput').value")
+    a.close()
+    server.kill()
+    server.wait()
+    server=start('server')
+    time.sleep(.35)
+    b=browser.new_page(viewport={'width':970,'height':746})
+    b.add_init_script("navigator.mediaDevices.getUserMedia=async()=>{throw Error('no mic')}")
+    # Use a new client process with the same encrypted history.
+    fresh.kill()
+    fresh.wait()
+    fresh=start('client',49402)
+    b.goto(fresh.stdout.readline().strip())
+    wait(b,'ready')
+    b.fill('#name','小北')
+    b.fill('#invite',invite)
+    wait(b,"$('chatInfo').classList.contains('online') && !$('chatBadge').hidden")
+    assert b.inner_text('#chatBadge')=='1' and b.evaluate('!session&&!media')
+    b.click('#chatTab')
+    assert b.locator('.chatText').all_text_contents()==['0731-XYZ']
+    assert b.locator('.chatRow.mine').count()==0
+    b.fill('#chatInput','收到，晚上八点见')
+    b.press('#chatInput','Enter')
+    wait(b,"!$('chatInput').value && document.querySelectorAll('.chatText').length===2")
+    if os.getenv('OFFLINE_PREVIEW'):
+        b.screenshot(path=os.environ['OFFLINE_PREVIEW'])
+    print('PASS offline catch-up after sender exit and server restart without audio')
+    # Simulate a dropped first send. The same nonce must survive reconnect.
+    b.evaluate("""()=>{
+      const original=WebSocket.prototype.send;
+      window.attempted=[];
+      WebSocket.prototype.send=function(raw){
+        const m=JSON.parse(raw);
+        if(m.type==='post'){
+          attempted.push(m.nonce);
+          if(attempted.length===1){this.close();return}
+        }
+        return original.call(this,raw);
+      }
+    }""")
+    b.fill('#chatInput','retry-once')
+    b.click('#chatSend')
+    wait(b,"!$('chatInput').value && attempted.length===2")
+    assert b.evaluate('attempted[0]===attempted[1]')
+    wait(b,"$('chatList').lastChild?.innerText.includes('retry-once')")
+    assert b.locator('.chatText').all_text_contents().count('retry-once')==1
+    print('PASS interrupted send retries with the same token')
+    b.close()
+    if os.getenv('DUO_CHAT_CLIENT'):
+        shutil.copy(os.environ['DUO_CHAT_CLIENT'],tmp/'chatclient')
+        legacy=player('旧版',49409,'chatclient')
+        new=player('新版',49410)
+        legacy.click('#chatTab')
+        legacy.fill('#chatInput','旧版发给新版')
+        legacy.click('#chatSend')
+        wait(new,"$('chatList').lastChild?.innerText.includes('旧版发给新版')")
+        new.click('#chatTab')
+        new.fill('#chatInput','新版发给旧版')
+        new.click('#chatSend')
+        wait(legacy,"$('chatList').lastChild?.innerText.includes('新版发给旧版')")
+        assert legacy.locator('.chatText').count()==2
+        leave(legacy,new)
+        new.close()
+        legacy.close()
+        print('PASS v1.7 live chat bridge both directions')
     if (tmp/'oldclient').exists():
         a = player('新甲', 49403, mode='squad')
         old = player('原版', 49404, 'oldclient', 'squad')
         a.click('#chatTab')
         wait(a, "peers.filter(Boolean).length===1")
-        assert a.is_disabled('#chatInput') and '1.7.0' in a.inner_text('#chatInfo')
+        assert a.is_enabled('#chatInput') and '文字在线' in a.inner_text('#chatInfo')
         b = player('新乙', 49405, mode='squad')
         c = player('新丙', 49406, mode='squad')
         wait(a, "attempt.chatPeers===2 && peers.filter(Boolean).length===3")
@@ -139,6 +293,21 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
         leave(a, b, c, old)
         print('PASS mixed four-seat chat and legacy mute')
 
+    if os.getenv('DUO_CHAT_SERVER'):
+        server.kill()
+        server.wait()
+        shutil.copy(os.environ['DUO_CHAT_SERVER'],tmp/'chatserver')
+        server=start('chatserver')
+        time.sleep(.35)
+        a=player('甲',49411)
+        b=player('乙',49412)
+        a.click('#chatTab')
+        wait(a,"!$('chatInput').disabled")
+        a.fill('#chatInput','旧服实时')
+        a.click('#chatSend')
+        wait(b,"$('chatList').lastChild?.innerText.includes('旧服实时')")
+        leave(a,b)
+        print('PASS v1.5 server live fallback')
     if (tmp/'oldserver').exists():
         server.kill()
         server.wait()

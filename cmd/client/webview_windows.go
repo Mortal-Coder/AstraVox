@@ -301,8 +301,14 @@ func windowProc(h, msg, w, l uintptr) uintptr {
 			restoreHidden()
 		}
 		return 0
+	case unreadMsg:
+		showChatBalloon(w)
+		return 0
 	case notifyMsg:
 		switch l {
+		case 0x405:
+			showApp()
+			action("openChat")
 		case 0x202, 0x203:
 			showApp()
 		case 0x205:

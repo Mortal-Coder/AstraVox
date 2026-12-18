@@ -67,3 +67,10 @@ func loadInvite() (string, error) {
 	raw, err := protect(data, false)
 	return string(raw), err
 }
+
+func localChatStore() *historyStore {
+	if !filepath.IsAbs(appDir()) {
+		return &historyStore{}
+	}
+	return &historyStore{dir: filepath.Join(appDir(), "Chat"), crypt: protect}
+}

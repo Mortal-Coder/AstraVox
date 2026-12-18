@@ -1,3 +1,16 @@
+# 客户端 1.8.0 与服务端 1.6.0 · 离线消息
+
+- `go test -mod=readonly ./...`、`go test -race ./cmd/client ./cmd/server ./internal/shared` 检查保留上限、过期清理、邀请码切换、重试去重、本地记录与语音兼容性。运行 `go vet ./...`，并以 Windows amd64 目标重复静态检查、交叉编译程序和测试。
+- Linux 使用 Chromium 和 Playwright，依次执行 `python3 tests/chat.py`、`python3 tests/five.py`、`python3 tests/squad.py` 和 `python3 tests/smoke.py`。各脚本共用回环端口。通过 `CHROMIUM` 指定浏览器路径。检查发送者退出、服务端重启、接收者无麦克风时补收并回复、发送中断后重试、未读提示和新成员补收。
+- 将 `DUO_CHAT_CLIENT`、`DUO_CHAT_SERVER` 指向 v1.7.0 标签编译的 Linux 客户端和服务端，验证旧客户端双向收发及旧服务端实时聊天回退。将 `DUO_OLD_CLIENT`、`DUO_OLD_SERVER` 指向 v1.6.3 标签对应程序，验证更早的语音兼容性。可用 `OFFLINE_PREVIEW` 指定离线补收后的截图路径。
+- Windows 实机还需检查新版 install.bat 的服务目录授权和重启恢复、托盘未读提醒、DPAPI 保护与真实网络下的通话。下方旧版测试描述仅适用于对应版本。自服务端 1.6.0 起，持有效邀请码的新成员可以补收保留期内的消息。
+
+# 客户端 1.7.1 · 本地聊天记录
+
+- `go test ./cmd/client -run History` 检查 100 条上限、房间隔离、密文替换、加密失败和损坏文件。Windows 上使用 DPAPI 和临时目录，Linux 测试宿主通过独立测试密钥模拟受保护的存储。
+- Linux 按顺序运行 `python3 tests/chat.py` 和 `python3 tests/five.py`。前者覆盖记住邀请码后重载页面、客户端进程重启、手动输入邀请码、离线恢复、停用保存和清空。后者验证五人重连后仅恢复本机收到的记录，无重复和未读提示，新加入者看不到早前消息。
+- Windows 实机验收时，关闭客户端请从托盘彻底退出。重启后，检查离线显示、复制、切换邀请码、关闭保存后重新加入、清空和再次启动。
+
 # 客户端 1.7.0 与服务端 1.5.0 · 2026-12-18
 
 在 Linux 上使用 Go 1.26.12、Python Playwright、Chromium 和模拟麦克风，依次运行各脚本。它们使用同一个回环服务端口，不能同时启动。可设环境变量 `CHROMIUM` 指定浏览器路径。

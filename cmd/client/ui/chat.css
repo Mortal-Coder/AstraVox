@@ -40,3 +40,16 @@
 #chatSend{color:var(--onMint);background:var(--mint);min-width:55px}
 @media(max-width:710px){#sidePanel.chatting{height:470px}}
 #copyRoom{font-size:12px;color:var(--mint);margin:0 auto 0 14px}
+.chatStorage{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.chatStorage label{display:flex;align-items:center;cursor:pointer}
+#clearChat{font-size:12px;color:var(--muted)}
+#clearChat:enabled:hover,#clearChat:focus-visible,#historyWarning{color:var(--red)}
+#historyWarning{font-size:12px}
+.chatMeta span{white-space:nowrap}
+.chatConnection{display:flex;justify-content:space-between;align-items:center;gap:4px}
+#chatInfo.online{color:var(--mint)}
+#chatInfo.online:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;vertical-align:middle;margin-right:6px}
+#chatReconnect{color:var(--mint);font-size:12px;white-space:nowrap}
+#chatPolicy{font-size:11px;color:var(--muted);line-height:16px;margin-top:-5px}
+.chatRow.newDay:before{content:attr(data-label);font-size:11px;align-self:center;color:var(--muted);margin:0 0 7px}
+@media(max-height:680px){#chatPanel{gap:8px}.chatHistory{min-height:105px}}
