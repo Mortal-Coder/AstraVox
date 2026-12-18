@@ -8,6 +8,15 @@ if not "%~1"=="" goto usage
 set "work=.astravox-update-%RANDOM%-%RANDOM%"
 mkdir "%work%" || goto setupfailed
 copy /b /y "DuoServer.exe" "%work%\DuoServer.exe" >nul || (
+  if exist "%work%\DuoServer.exe" del /q "%work%\DuoServer.exe"
+  rmdir "%work%"
+  goto setupfailed
+)
+set "before="
+set "after="
+for /f "delims=" %%V in ('.\%work%\DuoServer.exe version') do set "before=%%V"
+if not defined before (
+  del /q "%work%\DuoServer.exe"
   rmdir "%work%"
   goto setupfailed
 )
@@ -21,17 +30,16 @@ setlocal EnableDelayedExpansion
   set "rc=!errorlevel!"
   if "!rc!"=="0" (
     rem Existing servers return 0 both for a successful install and for no update.
-    "%SystemRoot%\System32\fc.exe" /b "%work%\DuoServer.exe" "DuoServer.exe" >nul
-    set "changed=!errorlevel!"
+    for /f "delims=" %%V in ('.\DuoServer.exe version') do set "after=%%V"
   )
   del /q "%work%\DuoServer.exe"
   rmdir "%work%"
   if not "!rc!"=="0" (
     echo Upgrade failed. Check the message above and server.log.
-  ) else if "!changed!"=="0" (
+  ) else if "!before!"=="!after!" (
     echo [2/2] No changes. Service state preserved.
-  ) else if "!changed!"=="1" (
-    echo [2/2] Ensuring the upgraded service is running.
+  ) else if defined after (
+    echo [2/2] Updated v!before! to v!after!. Ensuring the service is running.
     rem Repair chat permissions on the first upgrade from a pre-chat server.
     if exist "chat-data\chat.db" (
       ".\DuoServer.exe" start

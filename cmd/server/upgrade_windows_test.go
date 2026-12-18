@@ -55,7 +55,7 @@ func TestMain(m *testing.M) {
 		case "start", "install", "stop", "uninstall":
 			main()
 			return
-		case "upgrade", "check":
+		case "upgrade", "check", "version":
 		default:
 			os.Exit(m.Run())
 		}
@@ -65,6 +65,10 @@ func TestMain(m *testing.M) {
 		}
 		if os.Getenv("ASTRAVOX_FIXTURE_CURRENT") != "1" {
 			installedVersion = "0.1.0"
+		}
+		if os.Args[1] == "version" {
+			fmt.Println(installedVersion)
+			return
 		}
 		http.DefaultTransport = fixtureRelease{data}
 		main()

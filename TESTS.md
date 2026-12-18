@@ -1,3 +1,10 @@
+# Windows 服务管理脚本
+
+在无现有 AstraVoxServer 服务的独立 Windows 测试机上，以管理员权限设置 `ASTRAVOX_TEST_SCM=1` 并运行 `go test -mod=readonly -v -count=1 -timeout 4m ./cmd/server`。脚本测试使用本地模拟的正式版下载和真实服务控制管理器，不访问公网发布源。
+
+- 在包含中文、空格与感叹号的目录中，分别从运行和停止状态执行 upgrade.bat。只检查、当前已是最新版和无效压缩包要保持服务状态及进程号。更新成功应运行新程序，保留原配置和邀请码，且临时目录已清理。
+- 未创建聊天数据库时验证升级后自动初始化。已运行的服务直接执行 uninstall.bat 后应完成注销，保留配置、邀请码和聊天数据库。重复执行卸载应成功。
+
 # 客户端 1.8.0 与服务端 1.6.0 · 离线消息
 
 - `go test -mod=readonly ./...`、`go test -race ./cmd/client ./cmd/server ./internal/shared` 检查保留上限、过期清理、邀请码切换、重试去重、本地记录与语音兼容性。运行 `go vet ./...`，并以 Windows amd64 目标重复静态检查、交叉编译程序和测试。
