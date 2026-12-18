@@ -40,3 +40,9 @@
 #chatSend{color:var(--onMint);background:var(--mint);min-width:55px}
 @media(max-width:710px){#sidePanel.chatting{height:470px}}
 #copyRoom{font-size:12px;color:var(--mint);margin:0 auto 0 14px}
+.chatStorage{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.chatStorage label{display:flex;align-items:center;cursor:pointer}
+#clearChat{font-size:12px;color:var(--muted)}
+#clearChat:enabled:hover,#clearChat:focus-visible,#historyWarning{color:var(--red)}
+#historyWarning{font-size:12px}
+.chatMeta span{white-space:nowrap}

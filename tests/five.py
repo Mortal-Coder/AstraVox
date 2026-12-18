@@ -1,16 +1,18 @@
 """Linux loopback test with five active clients and a sixth admission check."""
 from contextlib import ExitStack
 from pathlib import Path
-import math, os, struct, subprocess as sp, tempfile, time, wave
+import math, os, secrets, struct, subprocess as sp, tempfile, time, wave
 from playwright.sync_api import sync_playwright
 
 root=Path(__file__).resolve().parents[1]
 tones={'小北':440,'阿橘':660,'月白':880,'小蓝':1100,'新月':1320,'第六人':1540}
 errors=[]
+history_key=secrets.token_hex(32)
 
 def start(exe,port=None):
     env=dict(os.environ,GOMAXPROCS='1',GOMEMLIMIT='64MiB')
-    if port is not None:env['DUO_TEST_PORT']=str(port)
+    if port is not None:
+        env.update(DUO_TEST_PORT=str(port),DUO_TEST_CHAT_DIR=str(tmp/'chat'),DUO_TEST_CHAT_KEY=history_key)
     proc=sp.Popen([exe,'-stats'],env=env,stdin=sp.PIPE,stdout=sp.PIPE,text=True)
     stack.callback(lambda: (proc.kill(),proc.wait()) if proc.poll() is None else None)
     return proc
@@ -175,8 +177,11 @@ with tempfile.TemporaryDirectory() as folder, ExitStack() as stack, sync_playwri
     server=start(tmp/'server')
     for page in group.values():wait(page,"attempt?.live&&peers.filter(Boolean).length===4",25)
     verify(group)
-    assert all(page.locator('.chatText').count()==0 for page in group.values())
-    print('PASS reconnect after server restart with no chat replay')
+    for page in group.values():
+        wait(page, "!$('clearChat').disabled")
+        assert page.locator('.chatText').all_text_contents()==([] if page is f else ['五排 00023'])
+        assert page.is_hidden('#chatBadge')
+    print('PASS reconnect with local history, no duplicates or replay for new players')
 
     for page in group.values():leave(page)
     time.sleep(.35)

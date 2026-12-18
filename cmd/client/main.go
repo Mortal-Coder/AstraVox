@@ -54,6 +54,7 @@ func main() {
 	})
 	mux.HandleFunc("/control", socket(control))
 	mux.HandleFunc("/call", socket(call))
+	mux.HandleFunc("/history", socket(localChatStore().serve))
 	srv := http.Server{ReadHeaderTimeout: 5 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != host {
 			http.Error(w, "Invalid host", 403)

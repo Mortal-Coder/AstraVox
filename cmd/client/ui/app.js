@@ -198,7 +198,7 @@ function controls(){
 
       if(!trayAvailable){$('minTray').checked=false;$('tray').title='系统托盘不可用'}
       if(m.invite){$('invite').value=m.invite;$('remember').checked=true}
-      readyFeatures(m);render();startUpdates();
+      roomChat.selectRoom();readyFeatures(m);render();startUpdates();
     }else if(m.type==='keys'){missingKeys=m.code||'';keyStatus();sharePrefs()}
     else if(m.type==='overlayMoved')saveOverlayPosition(m.code);
     else if(m.type==='overlayError')hint('无法显示悬浮窗，请检查显示器设置后重试',true);
@@ -445,6 +445,7 @@ function retry(a,code){
 }
 async function connect(){
   if(!session||!media)return;
+  roomChat.selectRoom();
   const pc=new RTCPeerConnection({iceServers:[]});
   const ws=socket('call');
   const a=attempt={pc,ws,live:false,sent:false,tracks:[]};

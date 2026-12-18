@@ -1,8 +1,85 @@
 'use strict';
-// Conversation state belongs only to the current call. No clipboard reads,
-// browser storage, replay, or rendering of HTML supplied by peers.
+// Only the save preference goes into localStorage. History uses a separate
+// authenticated loopback socket and never enters the room signaling channel.
 const roomChat=(()=>{
   let visible=false, unread=0, asCode=false, sequence=0, pending=null, noticeTimer;
+  let historySocket, room='', generation=0, loading=false, confirmTimer, clearing=null;
+  const stampFormat=new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
+  const dateFormat=new Intl.DateTimeFormat('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit'});
+  function warning(text=''){
+    $('historyWarning').textContent=text;
+    $('historyWarning').hidden=!text;
+  }
+  function cancelClear(){
+    clearTimeout(confirmTimer);confirmTimer=null;
+    $('clearChat').textContent='清空记录';
+  }
+  function storageControls(){
+    $('clearChat').disabled=!room||loading||!!clearing||historySocket?.readyState!==WebSocket.OPEN;
+    $('chatEmptyTip').textContent=$('saveChat').checked?'聊天记录仅保存在本机':'已停止保存新消息';
+  }
+  function disconnectHistory(){
+    loading=false;clearing=null;cancelClear();storageControls();
+    if(room)warning('本机记录连接中断，请重启客户端。语音和聊天仍可使用。');
+  }
+  function historyCommand(type,fields={}){
+    if(!room)return;
+    const ws=historySocket,job={type,chatID:generation,...fields};
+    if(ws.readyState===WebSocket.CONNECTING){
+      ws.addEventListener('open',()=>send(ws,job),{once:true});
+    }else if(ws.readyState===WebSocket.OPEN)send(ws,job);
+    else disconnectHistory();
+  }
+  function selectRoom(){
+    const next=session?.info.invite||$('invite').value.trim();
+    if(room===next)return;
+    resetHistory();
+    if(!/^duo1\/[\d.]+:\d+\/[\w-]{43}\/[\w-]{43}$/.test(next))return;
+    room=next;loading=true;
+    historyCommand('load',{invite:room});
+  }
+  function resetHistory(){
+    generation++;room='';loading=false;clearing=null;cancelClear();warning();notice();
+    $('chatList').replaceChildren();clearUnread();$('chatEmpty').hidden=false;
+    storageControls();
+  }
+  function historyReply(event){
+    const m=JSON.parse(event.data);
+    if(!room||m.generation!==generation)return;
+    const list=$('chatList');
+    if(m.type==='load'){
+      loading=false;
+      if(!m.failed){
+        // The live channel may already have delivered newer messages.
+        const older=document.createDocumentFragment();
+        for(const entry of m.entries||[])older.append(makeRow(entry));
+        list.prepend(older);
+        while(list.childElementCount>100)list.firstElementChild.remove();
+        if(visible&&unread===0)latest();
+      }else warning('无法读取本机记录，原文件已保留。可清空后重试。');
+    }else if(m.type==='clear'){
+      if(!m.failed){
+        for(const row of clearing||[])row.remove();
+        if(!list.childElementCount)clearUnread();
+        warning();notice('已清空本机的本房间记录');
+      }else warning('清空失败，请检查本机目录权限');
+      clearing=null;
+    }else if(m.type==='save'&&m.failed){
+      warning('消息未能保存到本机，请检查磁盘空间和目录权限');
+    }
+    $('chatEmpty').hidden=!!list.childElementCount;
+    storageControls();
+  }
+  function clearHistory(){
+    if(!confirmTimer){
+      $('clearChat').textContent='确认清空？';
+      confirmTimer=setTimeout(cancelClear,4000);
+      return;
+    }
+    cancelClear();
+    clearing=Array.from($('chatList').children);
+    storageControls();historyCommand('clear');
+  }
   const typing=()=>visible && document.hasFocus() && document.activeElement===$('chatInput');
   const count=()=>attempt?.live&&attempt.chat?attempt.chatPeers||0:0;
   const online=()=>count()>0 && attempt.ws.readyState===WebSocket.OPEN;
@@ -45,23 +122,23 @@ const roomChat=(()=>{
   }
   function render(){
     const n=count(),total=peers.filter(Boolean).length;
-    $('chatInfo').textContent=!attempt?.live?'加入语音房间后即可聊天':
+    $('chatInfo').textContent=!attempt?.live?(room?'本机记录 · 加入语音后可发消息':'填入房间邀请码可查看本机记录'):
       !attempt.chat?'服务端需升级至 1.5.0 才能聊天':
       !total?'等待队友加入语音房间':
       !n?'队友需升级至 1.7.0 才能聊天':
-      n<total?'仅 '+n+' / '+total+' 位队友支持聊天':'可发送给 '+n+' 位队友 · 离房清空';
+      n<total?'仅 '+n+' / '+total+' 位队友支持聊天':'可发送给 '+n+' 位队友';
     $('chatEmpty').hidden=!!$('chatList').childElementCount;
     $('chatTab').hidden=testing;
     $('copyRoom').hidden=!attempt?.live;
     compose();
   }
   function tab(open){
-    visible=open;
+    visible=open;cancelClear();
     $('sidePanel').classList.toggle('chatting',visible);
     $('soundTab').setAttribute('aria-pressed',!visible);
     $('chatTab').setAttribute('aria-pressed',visible);
     $('chatPanel').hidden=!visible;
-    if(visible){render();latest();if(online())$('chatInput').focus()}
+    if(visible){selectRoom();render();latest();if(online())$('chatInput').focus()}
     syncMic();
   }
   async function copy(button,body){
@@ -75,13 +152,14 @@ const roomChat=(()=>{
       notice('已选中文字，请按 Ctrl+C 复制');
     }
   }
-  function append(m){
-    const list=$('chatList'),stick=bottom()||!!m.self;
+  function makeRow(m){
     const row=document.createElement('div');
     row.className='chatRow'+(m.self?' mine':'')+(m.teamCode?' codeRow':'');
     const meta=document.createElement('div'),name=document.createElement('strong'),stamp=document.createElement('span');
     name.textContent=m.self?'我':m.name;
-    stamp.textContent=new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',hour12:false});
+    const time=new Date(m.at||Date.now()),day=dateFormat.format(time);
+    stamp.textContent=(day===dateFormat.format(new Date())?'':day+' ')+stampFormat.format(time);
+    stamp.title=time.toLocaleString('zh-CN');
     meta.className='chatMeta';meta.append(name,stamp);
     const bubble=document.createElement('div'),body=document.createElement('div'),button=document.createElement('button');
     bubble.className='chatBubble';body.className='chatText';body.textContent=m.text;
@@ -90,7 +168,15 @@ const roomChat=(()=>{
     }
     button.textContent='复制';button.title=m.teamCode?'复制游戏组队码':'复制整条消息';
     button.onclick=()=>copy(button,body);
-    bubble.append(body,button);row.append(meta,bubble);list.append(row);
+    bubble.append(body,button);row.append(meta,bubble);
+    return row;
+  }
+  function append(m){
+    const list=$('chatList'),stick=bottom()||!!m.self;
+    list.append(makeRow(m));
+    if($('saveChat').checked){
+      historyCommand('save',{name:m.name,text:m.text,self:!!m.self,teamCode:!!m.teamCode});
+    }
     if(list.childElementCount>100)list.firstElementChild.remove();
     $('chatEmpty').hidden=true;
     if(visible&&stick&&!document.hidden)latest();
@@ -125,10 +211,22 @@ const roomChat=(()=>{
   }
   function reset(){
     clearTimeout(pending?.timer);pending=null;asCode=false;
-    $('chatList').replaceChildren();$('chatInput').value='';notice();clearUnread();
+    resetHistory();$('chatInput').value='';notice();
     if(!session&&visible)tab(false);
   }
   function init(){
+    historySocket=socket('history');
+    historySocket.onmessage=historyReply;
+    historySocket.onclose=disconnectHistory;
+    $('invite').addEventListener('input',()=>{selectRoom();render()});
+    $('saveChat').checked=localStorage.saveChats!=='false';
+    $('saveChat').onchange=()=>{
+      localStorage.saveChats=String($('saveChat').checked);
+      storageControls();
+      notice($('saveChat').checked?'将加密保存新消息':'已停止保存新消息，已有记录仍保留');
+    };
+    $('clearChat').onclick=clearHistory;
+    storageControls();
     $('copyRoom').onclick=async()=>{
       const current=session;
       if(!attempt?.live||!current)return;
@@ -156,5 +254,5 @@ const roomChat=(()=>{
     window.addEventListener('focus',()=>{if(visible)syncMic()});
     window.addEventListener('blur',()=>{if(visible)syncMic()});
   }
-  return {init,reset,receive,render,typing};
+  return {init,reset,receive,render,typing,selectRoom};
 })();
