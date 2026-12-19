@@ -28,7 +28,9 @@ func textChannel(local *websocket.Conn) {
 		return
 	}
 	defer remote.CloseNow()
-	if shared.Write(remote, shared.Msg{Type: "subscribe", Name: hello.Name, Sender: hello.Sender, Epoch: hello.Epoch, Cursor: hello.Cursor}) != nil {
+	files := newFileSession(local, remote)
+	defer files.stop()
+	if shared.Write(remote, shared.Msg{Type: "subscribe", Files: true, Name: hello.Name, Sender: hello.Sender, Epoch: hello.Epoch, Cursor: hello.Cursor}) != nil {
 		return
 	}
 	done := make(chan struct{})
@@ -39,6 +41,10 @@ func textChannel(local *websocket.Conn) {
 			var m shared.Msg
 			if wsjson.Read(context.Background(), local, &m) != nil {
 				return
+			}
+			if m.Type == "fileCommand" {
+				files.command(m)
+				continue
 			}
 			if m.Type != "post" || !shared.ValidID(m.Nonce) || !shared.ValidChat(m.Text, m.TeamCode) {
 				continue
@@ -70,6 +76,14 @@ func textChannel(local *websocket.Conn) {
 			return
 		}
 		switch m.Type {
+		case "fileUsers":
+			files.roster(m)
+			continue
+		case "file":
+			if m.File != nil && m.File.Valid() {
+				files.signal(*m.File)
+			}
+			continue
 		case "pong":
 			continue
 		case "begin":

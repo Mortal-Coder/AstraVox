@@ -168,7 +168,7 @@ async function testSpeedAndRetry() {
   assert.deepEqual(await run('check'), ['check']);
   assert.deepEqual(await run('auto'), ['check', 'download', 'install']);
   assert.deepEqual(await run('manual', {}, false, true), ['check', 'download', 'install']);
-  for (const busy of [{ session: {} }, { testing: true }, { acquiring: true }, { autoTimer: 1 }]) {
+  for (const busy of [{ session: {} }, { testing: true }, { acquiring: true }, { autoTimer: 1 }, { fileTransfer: { busy: () => true } }]) {
     assert.deepEqual(await run('auto', busy), ['check']);
     assert.deepEqual(await run('manual', busy, false, true), ['check']);
   }

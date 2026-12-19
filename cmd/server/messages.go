@@ -71,6 +71,13 @@ func (r *Room) messages(ws *websocket.Conn) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	var files *fileEndpoint
+	if hello.Files && shared.ValidChat(name, true) {
+		files = r.files.join(name)
+		defer r.files.leave(files)
+		go files.write(ctx, ws)
+	}
+	fileLimit := rate.NewLimiter(2, 8)
 	go r.archive.follow(ctx, ws, hello)
 	limit := rate.NewLimiter(1, 4)
 	flood := rate.NewLimiter(8, 20)
@@ -82,6 +89,12 @@ func (r *Room) messages(ws *websocket.Conn) {
 		if m.Type == "ping" {
 			if shared.Write(ws, shared.Msg{Type: "pong"}) != nil {
 				return
+			}
+			continue
+		}
+		if m.Type == "file" && files != nil && m.File != nil {
+			if fileLimit.Allow() {
+				r.files.route(files, *m.File)
 			}
 			continue
 		}

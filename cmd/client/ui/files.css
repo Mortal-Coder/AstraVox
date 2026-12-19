@@ -1,0 +1,30 @@
+#fileOpen{color:var(--mint);background:var(--active);gap:3px;padding:0 7px}
+#fileOpen svg,#filePanel svg{width:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#chatComposer .chatActions{gap:5px}
+#chatComposer #teamCode{padding:0 7px}
+#chatComposer #chatSend{min-width:45px;padding:0 7px}
+#fileSummary{background:var(--active);color:var(--mint);border-radius:8px;padding:7px;font-size:12px;overflow-wrap:anywhere}
+#chatTab.fileAlert::before{content:"";position:absolute;left:-6px;top:0;width:8px;height:8px;border-radius:8px;background:var(--mint)}
+#chatPanel.fileView>:not(#filePanel){display:none}
+#filePanel{display:flex;flex:1;min-height:0;flex-direction:column;border-top:1px solid var(--border);padding-top:12px;overflow:auto}
+.fileHead,.fileButtons,.fileStats{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fileHead button{font-size:12px;gap:2px;min-width:42px;color:var(--mint)}
+.fileHead #fileFolder{justify-content:flex-end;color:var(--soft)}
+#filePanel .fileHead svg{width:19px}
+.fileCenter{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:12px 0;text-align:center}
+.fileArt{display:grid;place-items:center;width:66px;height:66px;border-radius:21px;color:var(--mint);background:var(--active);margin-bottom:14px}
+#filePanel .fileArt svg{width:42px;stroke-width:2.2}
+#fileHint,.fileNote,#fileChooser,#fileBytes,.fileStats{font-size:12px;line-height:1.6;color:var(--muted)}
+#fileHint{margin:6px 0 0;overflow-wrap:anywhere}
+.fileNote{border-top:1px solid var(--border);padding-top:12px;margin:0;font-size:11px}
+#fileChooser,#fileCard,.fileButtons{width:100%;margin-top:18px;text-align:left}
+#fileTarget{font-size:13px}
+#fileCard{padding:14px;border:1px solid var(--edge);border-radius:12px;background:var(--control);min-width:0}
+#fileName{display:block;overflow-wrap:anywhere;max-height:64px;overflow:auto;user-select:text;font-size:14px}
+#fileBytes{margin-top:5px}
+#fileProgress{margin:10px 0 6px}
+.fileStats b{color:var(--mint)}
+.fileButtons button{height:39px;flex:1;border:1px solid var(--edge);background:var(--elevated);border-radius:10px;font-size:13px;font-weight:600}
+.fileButtons #fileMain{background:var(--mint);color:var(--onMint);border:0}
+.fileProblem{color:var(--red)}
+@media(max-height:710px){.fileArt{display:none}.fileCenter{padding:6px 0}#fileCard,.fileButtons{margin-top:10px}}

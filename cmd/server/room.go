@@ -27,6 +27,7 @@ func validCapacity(capacity int) bool {
 }
 
 type Room struct {
+	files    fileHub
 	archive  *archive
 	mu       sync.Mutex
 	api      *webrtc.API

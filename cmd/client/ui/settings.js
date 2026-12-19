@@ -65,7 +65,7 @@ function paintUpdate(m){
  $('upgrade').textContent=label?label+'…':'更新并重启';
  $('check').disabled=pending;
  $('check').textContent=m.phase==='checking'?'检查中…':'检查更新';
- const text=blocked?'发现 v'+m.version+'。请先离开语音、结束测试或取消自动入房。':m.message;
+ const text=blocked?'发现 v'+m.version+'。语音、文件传输或测试进行中，请空闲后升级。':m.message;
  if($('updateStatus').textContent!==text)$('updateStatus').textContent=text;
  $('updateStatus').classList.toggle('bad',m.phase==='error');
  $('updateStatus').classList.toggle('available',!!m.version&&!blocked&&m.phase==='available');

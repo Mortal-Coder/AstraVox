@@ -8,11 +8,11 @@ const roomChat=(()=>{
   let retry=null, lastAlert=0, stopped=false;
   const randomID=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
   const connected=()=>state==='online'&&channel?.readyState===WebSocket.OPEN;
-  const reading=()=>visible&&!document.hidden&&document.hasFocus();
+  const reading=()=>visible&&!fileTransfer.opened()&&!document.hidden&&document.hasFocus();
   const trayPrefix=()=>unread?unread+' 条未读 · ':'';
   function disconnect(){
     clearTimeout(reconnectTimer);
-    const old=channel;channel=null;old?.close();
+    const old=channel;channel=null;old?.close();fileTransfer.reset();
     state='';
   }
   function reconnect(delay=0){
@@ -33,6 +33,7 @@ const roomChat=(()=>{
     ws.onmessage=e=>{
       if(ws!==channel)return;
       const m=JSON.parse(e.data);
+      if(fileTransfer.receive(m))return;
       if(m.type==='error'){
         state=m.code;render();return;
       }
@@ -66,7 +67,7 @@ const roomChat=(()=>{
     };
     ws.onclose=()=>{
       if(ws!==channel)return;
-      channel=null;
+      channel=null;fileTransfer.reset();
       if(['invalid','pin','legacy','denied'].includes(state)){
         // Servers before 1.6 return 403 for the new route. No retry loop there.
         render();return;
@@ -211,6 +212,7 @@ const roomChat=(()=>{
     $('chatReconnect').hidden=!room||!['waiting','denied','pin','legacy'].includes(state);
     $('chatPolicy').hidden=!connected()&&state!=='syncing';
     storageControls();
+    fileTransfer.online(connected());
     $('chatEmpty').hidden=!!$('chatList').childElementCount;
     $('chatTab').hidden=testing;
     $('copyRoom').hidden=!attempt?.live&&!connected();
@@ -222,7 +224,10 @@ const roomChat=(()=>{
     $('soundTab').setAttribute('aria-pressed',!visible);
     $('chatTab').setAttribute('aria-pressed',visible);
     $('chatPanel').hidden=!visible;
-    if(visible){selectRoom();render();latest();if(online())$('chatInput').focus()}
+    if(visible){
+      selectRoom();render();
+      if(!fileTransfer.enter()){latest();if(online())$('chatInput').focus()}
+    }
     syncMic();
   }
   async function copy(button,body){
@@ -347,6 +352,7 @@ const roomChat=(()=>{
     if(pending&&!pending.nonce){clearTimeout(pending.timer);pending=null}
   }
   function init(){
+    fileTransfer.init(m=>send(channel,m),latest);
     historySocket=socket('history');
     historySocket.onmessage=historyReply;
     historySocket.onclose=disconnectHistory;

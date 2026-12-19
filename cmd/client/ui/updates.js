@@ -5,7 +5,7 @@ let interrupted=false;
 let speedSamples=[],speedTimer=null;
 const speedWindow=2000,speedTick=500,speedMinSample=250;
 const installing=()=>update.phase==='installing';
-const updateBusy=()=>!!(session||testing||acquiring||autoTimer||!ready);
+const updateBusy=()=>!!(session||testing||acquiring||autoTimer||!ready||(typeof fileTransfer!=='undefined'&&fileTransfer.busy()));
 const pendingUpdate=()=>['checking','preparing','downloading','verifying','installing'].includes(update.phase);
 
 function resetSpeed(){

@@ -175,6 +175,10 @@ func showChatBalloon(count uintptr) {
 	tip.InfoFlags = 0x11
 	copy(tip.Title[:], windows.StringToUTF16("星语 · 小队聊天"))
 	copy(tip.Info[:], windows.StringToUTF16(fmt.Sprintf("有 %d 条未读消息，点击查看", count)))
+	if count == 0 {
+		clear(tip.Info[:])
+		copy(tip.Info[:], windows.StringToUTF16("收到文件传输邀请，点击查看"))
+	}
 	if ok, _, _ := shellNotify.Call(1, uintptr(unsafe.Pointer(&tip))); ok != 0 {
 		lastBalloon = time.Now()
 	}

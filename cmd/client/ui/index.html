@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>星语 AstraVox · 小队语音</title><script src="theme.js"></script><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="game.css"><link rel="stylesheet" href="chat.css"><link rel="icon" href="logo.svg"></head>
+<title>星语 AstraVox · 小队语音</title><script src="theme.js"></script><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="game.css"><link rel="stylesheet" href="chat.css"><link rel="stylesheet" href="files.css"><link rel="icon" href="logo.svg"></head>
 <body>
 <div class="app">
 <header><div class="brand"><img src="logo.svg" alt="">星语 <span>AstraVox</span></div>
@@ -64,6 +64,22 @@
 <div id="chatPolicy" hidden>持邀请码可读近 7 天记录 · 最多 1,000 条</div>
 <div class="chatStorage"><label class="check" title="切换后只影响今后收到和发出的消息，不删除已有记录"><input type="checkbox" id="saveChat" checked>本机保存最近 100 条</label><button id="clearChat" disabled>清空记录</button></div>
 <div id="historyWarning" role="status" hidden></div>
+<button id="fileSummary" hidden></button>
+<div id="filePanel" hidden>
+<div class="fileHead"><button id="fileBack" aria-label="返回小队聊天"><svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg>聊天</button><strong>文件直传</strong><button id="fileFolder" title="打开下载目录" aria-label="打开下载目录"><svg viewBox="0 0 24 24"><path d="M3 19V5h7l2 3h9v11H3Zm1-8h16"/></svg></button></div>
+<div class="fileCenter">
+<div class="fileArt"><svg viewBox="0 0 48 48"><path d="M11 40V8h17l9 9v7M28 8v10h9M11 40h11M27 31h15l-5-5m5 12H27l5 5M17 23h7m-7 5h3"/></svg></div>
+<h2 id="fileTitle" role="status"></h2><p id="fileHint"></p>
+<div id="fileChooser"><label for="fileTarget">接收队友</label><select id="fileTarget"></select></div>
+<div id="fileCard" hidden>
+<strong id="fileName" dir="auto"></strong><div id="fileBytes"></div>
+<progress id="fileProgress" max="100" value="0"></progress>
+<div class="fileStats"><span id="fileSpeed"></span><b id="filePercent"></b></div>
+</div>
+<div class="fileButtons"><button id="fileAlt"></button><button id="fileMain"></button></div>
+</div>
+<p class="fileNote">仅限双方在线 · 单个文件最大 2 GB<br>双方同意后交换网络地址，直连传输。<br>文件不经过服务器，请只接收可信文件。</p>
+</div>
 <div class="chatHistory">
 <div id="chatList" role="log" aria-label="小队消息" aria-live="polite"></div>
 <div id="chatEmpty"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M12 31H8a4 4 0 0 1-4-4V10a4 4 0 0 1 4-4h24a4 4 0 0 1 4 4v17a4 4 0 0 1-4 4H21l-9 6zM12 15h16m-16 7h10"/></svg><strong>发个组队码吧</strong><span id="chatEmptyTip">输入邀请码即可加入文字聊天</span></div>
@@ -72,7 +88,7 @@
 <div id="chatNotice" role="status"></div>
 <div id="chatComposer">
 <textarea id="chatInput" rows="2" placeholder="输入消息，Enter 发送" aria-label="小队消息输入框" autocomplete="off" spellcheck="false"></textarea>
-<div class="chatActions"><button id="teamCode" aria-pressed="false" title="将整条消息作为一行游戏组队码发送"><span aria-hidden="true">#</span> 组队码</button><small id="chatSize">0/300</small><button id="chatSend">发送</button></div>
+<div class="chatActions"><button id="teamCode" aria-pressed="false" title="将整条消息作为一行游戏组队码发送"><span aria-hidden="true">#</span> 组队码</button><button id="fileOpen" title="向在线队友传文件"><svg viewBox="0 0 24 24"><path d="m20 11-8 8a6 6 0 0 1-8.5-8.5l8-8a4 4 0 0 1 5.7 5.7l-8 8a2 2 0 1 1-2.8-2.8l7.5-7.5"/></svg>文件</button><small id="chatSize">0/300</small><button id="chatSend">发送</button></div>
 </div>
 </div></aside>
 </main>
@@ -99,4 +115,4 @@
 <p>相对于耳机总音量，仅影响你听到的声音。队友离房后重置。</p>
 <div class="actions"><button id="silence">单独静音</button><button id="normal">重置</button><button id="closeMix" class="primary">完成</button></div>
 </dialog>
-<audio id="audio" data-peer autoplay></audio><audio id="audio2" data-peer autoplay></audio><audio id="audio3" data-peer autoplay></audio><audio id="audio4" data-peer autoplay></audio><audio id="earAudio"></audio><script src="version.js"></script><script src="prefs.js"></script><script src="rooms.js"></script><script src="features.js"></script><script src="updates.js"></script><script src="game.js"></script><script src="overlay.js"></script><script src="chat.js"></script><script src="app.js"></script></body></html>
+<audio id="audio" data-peer autoplay></audio><audio id="audio2" data-peer autoplay></audio><audio id="audio3" data-peer autoplay></audio><audio id="audio4" data-peer autoplay></audio><audio id="earAudio"></audio><script src="version.js"></script><script src="prefs.js"></script><script src="rooms.js"></script><script src="features.js"></script><script src="updates.js"></script><script src="game.js"></script><script src="overlay.js"></script><script src="files.js"></script><script src="chat.js"></script><script src="app.js"></script></body></html>
