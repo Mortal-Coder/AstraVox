@@ -1,3 +1,10 @@
+# 客户端 1.9.0 与服务端 1.7.0 · 文件直传
+
+- `go test -mod=readonly ./...` 与 `go test -race ./cmd/client ./cmd/server ./internal/shared` 检查定向转发、会话标识、邀请授权、文件名和长度限制、损坏与取消清理、真实 UDP 上的 Pion DataChannel 和接收回执。Windows 测试额外验证 NTFS 文件来源标记。回环测试不访问公网 STUN。
+- 在 Linux 安装 Python Playwright 和 Chromium，设置 `CHROMIUM` 后执行 `python3 tests/files.py`。三个独立客户端验证无语音双向收发、拒绝、空文件、同名保护、语音中取消、聊天历史隔离和消息继续可用。可用 `FILE_PREVIEW` 指定截图前缀，用 `PRE_FILE_CLIENT`、`PRE_FILE_SERVER` 指向 1.8.0 客户端和 1.6.x 服务端 Linux 程序以验证兼容性。
+- 回归时按顺序运行 `tests/chat.py`、`tests/five.py`、`tests/squad.py` 和 `tests/smoke.py`。最后一个脚本默认使用当前服务端。若设置 `DUO_OLD_SERVER`，请使用 v1.2.0 标签内仅支持双人的服务端 1.0.0，验证四人申请会被拒绝。聊天脚本的同名变量则可指向 v1.6.3 标签内的服务端。
+- Windows 公网验收需在两个不同家庭网络上进行。先发送小文件，接收方确认后用 `Get-FileHash` 核对两端结果。再在通话中传一个较大文件，点击取消并检查临时文件和语音。检查中文文件选择、托盘邀请、打开目录及受限网络下的失败提示。回环速度不能用于估算公网速度。
+
 # Windows 服务管理脚本
 
 在无现有 AstraVoxServer 服务的独立 Windows 测试机上，以管理员权限设置 `ASTRAVOX_TEST_SCM=1` 并运行 `go test -mod=readonly -v -count=1 -timeout 4m ./cmd/server`。脚本测试使用本地模拟的正式版下载和真实服务控制管理器，不访问公网发布源。
