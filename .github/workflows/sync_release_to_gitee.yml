@@ -2,19 +2,80 @@ name: sync_release_to_gitee
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Windows build and release"]
+    branches: [main]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitee-release
+  cancel-in-progress: false
 
 jobs:
   sync2gitee:
-    permissions: write-all
-    runs-on: windows-latest 
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.event != 'pull_request' &&
+        github.event.workflow_run.head_repository.full_name == github.repository))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-    - name: getExeFile
-      run: (new-object System.Net.WebClient).DownloadFile('https://github.com/wq3333/sync-github-release-to-gitee/releases/download/1.0.1/SyncGithubReleaseToGitee.exe','./SyncGithubReleaseToGitee.exe')
-
-    - name: sync
-      env:
-        gitee_token: ${{secrets.GITEE_TOKEN}}
-        github_token: ${{secrets.GITHUB_TOKEN}}
-        repo: ${{github.repository}}
-        target_repo: wq333/AstraVox
-      run: ./SyncGithubReleaseToGitee.exe
+      - name: Download and validate the latest GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > release.json
+          tag=$(jq -er .tag_name release.json)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ -n "$EXPECTED_SHA" ]]; then
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)" == "$EXPECTED_SHA" ]]
+          fi
+          gh release download "$tag" --repo "$GITHUB_REPOSITORY" -p 'Duo-*-Win64.zip' -p SHA256SUMS.txt
+          [[ $(grep -Ec '^[[:xdigit:]]{64}  Duo-(Client|Server)-v[0-9]+\.[0-9]+\.[0-9]+-Win64\.zip$' SHA256SUMS.txt) == 2 ]]
+          sha256sum --strict -c SHA256SUMS.txt
+      - name: Publish missing Gitee assets and verify the update feed
+        env:
+          GITEE_TOKEN: ${{ secrets.GITEE_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${GITEE_TOKEN:?GITEE_TOKEN missing}"
+          api=https://gitee.com/api/v5/repos/wq333/AstraVox
+          tag=$(jq -er .tag_name release.json)
+          get() { curl -fsS --retry 3 --max-time 60 "$api/$1"; }
+          # Keep prior releases. A retry only fills missing files for the same tag.
+          get releases > releases.json
+          id=$(jq -r --arg tag "$tag" '.[] | select(.tag_name == $tag) | .id' releases.json)
+          if [[ -z "$id" ]]; then
+            branch=$(curl -fsS --retry 3 --max-time 60 "$api" | jq -er .default_branch)
+            id=$(curl -fsS --max-time 90 "$api/releases" \
+              --data-urlencode "access_token=$GITEE_TOKEN" --data-urlencode "tag_name=$tag" \
+              --data-urlencode "target_commitish=$branch" --data-urlencode "name=$(jq -r .name release.json)" \
+              --data-urlencode "body=$(jq -r .body release.json)" | jq -er .id)
+          fi
+          [[ "$id" =~ ^[0-9]+$ ]]
+          get "releases/$id" > current.json
+          files=(Duo-Client-*-Win64.zip Duo-Server-*-Win64.zip SHA256SUMS.txt)
+          for file in "${files[@]}"; do
+            if ! jq -e --arg file "$file" 'any(.assets[]?; .name == $file)' current.json >/dev/null; then
+              echo "Uploading $file"
+              curl -fsS --max-time 240 --form-string "access_token=$GITEE_TOKEN" \
+                -F "file=@$file" "$api/releases/$id/attach_files" -o /dev/null
+            fi
+          done
+          for attempt in {1..6}; do
+            get releases/latest > latest.json
+            if jq -e --arg tag "$tag" --args '.tag_name == $tag and (( $ARGS.positional - [.assets[]?.name] ) | length == 0)' "${files[@]}" < latest.json >/dev/null; then
+              echo "Verified Gitee latest: $tag ${files[*]}"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Incomplete Gitee release $tag"
+          exit 1
